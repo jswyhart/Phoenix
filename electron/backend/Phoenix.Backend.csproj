@@ -27,6 +27,8 @@
     <Compile Include="..\..\Services\SpeechLyrics.cs" Link="SpeechLyrics.cs" />
     <Compile Include="..\..\Services\Backgrounds.cs" Link="Backgrounds.cs" />
     <Compile Include="..\..\Services\PhonePairing.cs" Link="PhonePairing.cs" />
+    <Compile Include="..\..\Services\MediaServe.cs" Link="MediaServe.cs" />
+    <Compile Include="..\..\Services\RemotePage.cs" Link="RemotePage.cs" />
     <!-- libVLC itself: the Windows build for running here; the Intel Mac build carries the NuGet copy; the Apple Silicon
          build gets VideoLAN's arm64 engine from ..\..\vendor (package.py); Linux uses the system's VLC. -->
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.*" Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('win'))" />

@@ -396,6 +396,19 @@ public class Player
         if (Current is { Track: not null } c) Listening.Left(c, (long)Position.TotalMilliseconds, false);
     }
 
+    /// <summary>Puts songs right after the one playing (or plays them, when nothing is).</summary>
+    public void PlayNext(IEnumerable<PlayItem> items)
+    {
+        var list = items.ToList();
+        if (list.Count == 0) return;
+        if (Current == null) { Play(list); return; }
+        var at = _index + 1;
+        for (var i = 0; i < list.Count; i++) Queue.Insert(at + i, list[i]);
+        // everything after them moves along; in shuffle too, they come next
+        _order = _order.Select(o => o >= at ? o + list.Count : o).ToList();
+        _order.InsertRange(_order.IndexOf(_index) + 1, Enumerable.Range(at, list.Count));
+    }
+
     // ---------- picking up where you left off ----------
 
     bool _cued;

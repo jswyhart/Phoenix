@@ -232,6 +232,19 @@ public static class SyncScreen
                 Sub = S.SyncAuto ? $"whenever Phoenix is opened and {PcName} can be reached (at most every ten minutes)" : "only when you tap “sync now”",
                 Click = () => { S.SyncAuto = !S.SyncAuto; S.Save(); page.Reload(); }
             });
+            rows.Add(new Row
+            {
+                Title = "stream the pc's music", Trail = S.SyncStream ? "on" : "off",
+                Sub = S.SyncStream ? $"all of {PcName}'s songs are in your collection and play over Wi-Fi without being copied, while {PcName} can be reached"
+                                   : "every song on the PC in your collection, played over Wi-Fi without copying (the ones chosen below are also kept on the phone, to play anywhere)",
+                Click = () =>
+                {
+                    S.SyncStream = !S.SyncStream;
+                    S.Save();
+                    page.Reload();
+                    _ = Task.Run(async () => { await App.Lib.SyncServersAsync(App.SetStatus); HalcyonApp.Main.Post(() => App.SetStatus(S.SyncStream ? $"{PcName}'s music is in your collection" : "")); });
+                }
+            });
             if (lib == null) return rows;
             rows.Add(Row.Caption("KEEP ON THIS PHONE"));
             static string Box(bool on) => on ? "☑  " : "☐  ";

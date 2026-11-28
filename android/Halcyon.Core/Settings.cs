@@ -139,7 +139,8 @@ public class Settings
     public string SyncPcId { get; set; } = "";   // the paired PC's lasting id, to find it again when its address changes
     public string SyncPcName { get; set; } = "";
     public string SyncDeviceId { get; set; } = "";   // this phone's own id, so pairing again replaces its old key on the PC
-    public bool SyncAuto { get; set; } = true;   // sync by itself when Phoenix is opened (and the PC can be reached)
+    public bool SyncAuto { get; set; } = true;
+    public bool SyncStream { get; set; }   // the PC's songs are in the collection, streamed over Wi-Fi without copying   // sync by itself when Phoenix is opened (and the PC can be reached)
     public long SyncLastAuto { get; set; }
 
     // Secrets are stored encrypted (Android Keystore AES-GCM key; see App.Secrets).

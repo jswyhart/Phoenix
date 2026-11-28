@@ -353,6 +353,20 @@ public partial class Library
                     status("");
                 }
                 catch (Exception ex) { status("plex sync failed: " + ex.Message); }
+            // the PC's songs, streamed over Wi-Fi: brought up to date while the PC can be reached, gone when it's switched off
+            if (App.Settings.SyncStream && App.Sync.IsPaired)
+                try
+                {
+                    if (await SyncClient.ReachableAsync())
+                    {
+                        status("reading the PC's collection…");
+                        await ReplaceSourceAsync("pc", await App.Sync.StreamableAsync(), new());
+                        status("");
+                    }
+                }
+                catch (Exception ex) { status("couldn't read the PC's collection: " + ex.Message); }
+            else if (Tracks.Any(t => t.Source == "pc"))
+                await ReplaceSourceAsync("pc", new(), new());
         }
         finally { _syncing = false; }
     }

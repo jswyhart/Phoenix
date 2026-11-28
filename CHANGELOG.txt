@@ -5,6 +5,27 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+Next version
+------------------
+
+New
+- Stream from the computer to any phone or computer on the home network, in a browser, with no
+  app: the remote page (the address under settings → phone → sync options, or "remote" in the
+  phone app) has a switch, "play on the computer" or "play on this device". On this device, songs
+  stream from the computer as they play and can be jumped around in; the phone's lock screen
+  shows them and its buttons work them.
+- The remote has the whole collection: search, artists, albums, playlists and songs. Play an
+  album or playlist, shuffle it, or put songs next or at the end of the queue, on the computer or
+  on the device holding the remote. A sleep timer button too.
+- Android: "stream the pc's music" (settings → sync with PC): every song on the paired computer
+  is in the phone's collection, played over Wi-Fi without being copied, while the computer can be
+  reached. Songs already copied to the phone aren't listed twice.
+
+Changed
+- The computer sends songs in pieces when a player asks (HTTP ranges) and with their real media
+  type, so they start at once and can be jumped around in.
+
+
 1.0.9 — 2026-11-28
 ------------------
 

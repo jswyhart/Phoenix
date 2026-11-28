@@ -6,7 +6,8 @@ using Halcyon.Core;
 namespace Halcyon.Services;
 
 public record PcTrack(long Id, string Title, string Artist, string AlbumArtist, string Album, long Size, long Modified, string Path,
-    bool HasArt, int Rating, long RatedAt, int PlayCount, long LastPlayed)
+    bool HasArt, int Rating, long RatedAt, int PlayCount, long LastPlayed,
+    string Genre = "", int Year = 0, int TrackNo = 0, int DiscNo = 0, long DurationMs = 0)
 {
     public string AlbumKey => SyncClient.AlbumKey(AlbumArtist, Album);
 }
@@ -70,6 +71,29 @@ public class SyncClient
     /// code rides in the part after "#", which the page reads and which is never sent over the network as part of the address.
     /// </summary>
     public static string RemoteUrl => $"{Base}/remote#code={Uri.EscapeDataString(S.SyncCode)}";
+
+    // ---------- streaming: the PC's songs played over Wi-Fi without copying them ----------
+
+    /// <summary>A song on the PC, to play as it arrives (the player asks for pieces, so it starts at once and can jump).</summary>
+    public static string StreamUrl(string pcId) => $"{Base}/sync/file/{Uri.EscapeDataString(pcId)}?k={Uri.EscapeDataString(S.SyncCode)}";
+    public static string ArtUrl(long pcId) => $"{Base}/sync/art/{pcId}?k={Uri.EscapeDataString(S.SyncCode)}";
+
+    /// <summary>
+    /// The PC's songs as part of this phone's collection, to stream (settings → sync with PC → stream): all of them but
+    /// the ones already copied here, which are in the collection as they are.
+    /// </summary>
+    public async Task<List<Track>> StreamableAsync()
+    {
+        var lib = await FetchLibraryAsync();
+        var copied = State.Files.Select(f => f.PcId).ToHashSet();
+        return lib.Tracks.Where(t => !copied.Contains(t.Id)).Select(t => new Track
+        {
+            Source = "pc", SourceId = t.Id.ToString(), Location = t.Id.ToString(),
+            Title = t.Title, Artist = t.Artist, AlbumArtist = t.AlbumArtist != "" ? t.AlbumArtist : t.Artist, Album = t.Album,
+            Genre = t.Genre, Year = t.Year, TrackNo = t.TrackNo, DiscNo = t.DiscNo, DurationMs = t.DurationMs,
+            ArtPath = t.HasArt ? ArtUrl(t.Id) : "", Rating = t.Rating, RatedAt = t.RatedAt, PlayCount = t.PlayCount, LastPlayed = t.LastPlayed
+        }).ToList();
+    }
 
     // ---------- finding and talking to the PC ----------
 
@@ -245,7 +269,8 @@ public class SyncClient
     {
         var root = J.Parse(json);
         var tracks = root.A("tracks").Select(t => new PcTrack(t.L("id"), t.S("title"), t.S("artist"), t.S("albumArtist"), t.S("album"), t.L("size"), t.L("modified"),
-            t.S("path"), t.O("hasArt").ValueKind == JsonValueKind.True, (int)t.L("rating"), t.L("ratedAt"), (int)t.L("playCount"), t.L("lastPlayed"))).ToList();
+            t.S("path"), t.O("hasArt").ValueKind == JsonValueKind.True, (int)t.L("rating"), t.L("ratedAt"), (int)t.L("playCount"), t.L("lastPlayed"),
+            t.S("genre"), (int)t.L("year"), (int)t.L("trackNo"), (int)t.L("discNo"), t.L("durationMs"))).ToList();
         var playlists = root.A("playlists").Select(p => new PcPlaylist(p.S("name"), p.A("trackIds").Select(i => i.GetInt64()).ToList())).ToList();
         return new PcLibrary(root.S("name"), tracks, playlists);
     }

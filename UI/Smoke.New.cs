@@ -477,6 +477,30 @@ public static partial class Smoke
                 page.StatusCode == HttpStatusCode.OK && html.Contains("Phoenix remote") && !html.Contains("246813") && refused.StatusCode == HttpStatusCode.Unauthorized && allowed.StatusCode == HttpStatusCode.OK
                 && pressed.StatusCode == HttpStatusCode.OK && P.CurrentIndex == indexBefore + 1 && cover.StatusCode == HttpStatusCode.OK && cover.Content.Headers.ContentLength > 100,
                 $"page {(int)page.StatusCode}, without code {(int)refused.StatusCode}, with code {(int)allowed.StatusCode}, cover {cover.Content.Headers.ContentLength} bytes");
+            // streaming: a song in pieces with the key in its address (a browser's audio element, the phone's player);
+            // the page has the collection and "play on this device"; the remote starts songs and puts one next
+            {
+                var songId = lib.Albums[0].Tracks[0].Id;
+                using var piece = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{SyncServer.Port}/sync/file/{songId}?k=246813");
+                piece.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(10, 209);
+                using var got = await http.SendAsync(piece);
+                var noKey = await http.GetAsync($"http://127.0.0.1:{SyncServer.Port}/sync/file/{songId}?k=000000");
+                Check("a song streams in pieces, with the key in its address, and its real media type; a wrong key gets nothing",
+                    got.StatusCode == HttpStatusCode.PartialContent && got.Content.Headers.ContentLength == 200 && got.Content.Headers.ContentRange?.From == 10
+                    && got.Content.Headers.ContentType?.MediaType == "audio/wav" && noKey.StatusCode == HttpStatusCode.Unauthorized,
+                    $"{(int)got.StatusCode} {got.Content.Headers.ContentRange} {got.Content.Headers.ContentType?.MediaType}, wrong key {(int)noKey.StatusCode}");
+                Check("the remote page has the collection and can play on the device holding it", html.Contains("search the collection") && html.Contains("play on this device"));
+                var ids = string.Join(",", lib.Albums[0].Tracks.Take(3).Select(t => t.Id));
+                var start = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{SyncServer.Port}/remote/command") { Content = new StringContent($"{{\"cmd\":\"playTracks\",\"ids\":[{ids}],\"start\":1}}") };
+                start.Headers.Add("X-Halcyon-Code", "246813");
+                await http.SendAsync(start);
+                var startedRight = P.Current?.Track == lib.Albums[0].Tracks[1] && P.Queue.Count == 3;
+                var next = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{SyncServer.Port}/remote/command") { Content = new StringContent($"{{\"cmd\":\"playNext\",\"ids\":[{lib.Albums[1].Tracks[0].Id}]}}") };
+                next.Headers.Add("X-Halcyon-Code", "246813");
+                await http.SendAsync(next);
+                Check("the remote plays songs chosen from the collection, and puts one next", startedRight && P.Queue.Count == 4 && P.Queue[P.CurrentIndex + 1].Track == lib.Albums[1].Tracks[0],
+                    $"playing “{P.Current?.Title}”, queue {P.Queue.Count}");
+            }
             // one really wrong code over the network, then the rest counted directly (each real wrong guess also waits 0.4 s)
             var wrong = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{SyncServer.Port}/remote/state");
             wrong.Headers.Add("X-Halcyon-Code", "000000");

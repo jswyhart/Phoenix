@@ -858,6 +858,28 @@ Section("the auto equalizer");
         App.Player.Stop();
     }
 
+    // streaming the PC's songs (PHOENIX_STREAM_HOST=127.0.0.1:47801, PHOENIX_STREAM_CODE=the code): they join the
+    // collection as "pc" songs, and their addresses play, in pieces
+    if (Environment.GetEnvironmentVariable("PHOENIX_STREAM_HOST") is { Length: > 0 } streamHost)
+    {
+        var (wasHost, wasCode) = (App.Settings.SyncHost, App.Settings.SyncCode);
+        (App.Settings.SyncHost, App.Settings.SyncCode) = (streamHost, Environment.GetEnvironmentVariable("PHOENIX_STREAM_CODE") ?? "");
+        try
+        {
+            var streamable = await App.Sync.StreamableAsync();
+            var first = streamable.FirstOrDefault();
+            var item = first == null ? null : Player.From(first);
+            using var http = new HttpClient();
+            using var ask = new HttpRequestMessage(HttpMethod.Get, item?.Url ?? "http://invalid/");
+            ask.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 499);
+            using var got = await http.SendAsync(ask);
+            Check(streamable.Count > 0 && first!.Source == "pc" && item!.Url.Contains("/sync/file/") && (int)got.StatusCode == 206 && got.Content.Headers.ContentLength == 500,
+                $"the PC's songs join the collection to stream, and play in pieces: {streamable.Count} songs, first “{first?.Title}”, {(int)got.StatusCode} {got.Content.Headers.ContentLength} bytes");
+        }
+        catch (Exception ex) { Check(false, "streaming from the PC: " + ex.Message); }
+        (App.Settings.SyncHost, App.Settings.SyncCode) = (wasHost, wasCode);
+    }
+
     // pairing against a running Phoenix (PHOENIX_PAIR_HOST=127.0.0.1:47801): the phone's own code asks, the person
     // there allows it, and the key it gets then reads the collection
     if (Environment.GetEnvironmentVariable("PHOENIX_PAIR_HOST") is { Length: > 0 } pairHost)

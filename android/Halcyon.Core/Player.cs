@@ -212,6 +212,20 @@ public class Player
         if (Current is { Track: not null } c) Listening.Left(c, PositionMs, false);
     }
 
+    /// <summary>Puts songs right after the one playing (or plays them, when nothing is).</summary>
+    public void PlayNext(IEnumerable<PlayItem> items)
+    {
+        var list = items.ToList();
+        if (list.Count == 0) return;
+        if (Current == null) { Play(list); return; }
+        var at = _index + 1;
+        for (var i = 0; i < list.Count; i++) Queue.Insert(at + i, list[i]);
+        // everything after them moves along; in shuffle too, they come next
+        _order = _order.Select(o => o >= at ? o + list.Count : o).ToList();
+        _order.InsertRange(_order.IndexOf(_index) + 1, Enumerable.Range(at, list.Count));
+        QueueChanged?.Invoke();
+    }
+
     // ---------- picking up where you left off ----------
 
     bool _cued;
@@ -544,7 +558,7 @@ public class Player
     public static PlayItem From(Track t) => new()
     {
         Title = t.Title, Subtitle = t.Artist, Album = t.Album, ArtPath = t.ArtPath, DurationMs = t.DurationMs, Track = t,
-        Url = t.Source switch { "jellyfin" => JellyfinClient.IsDirect(t.Location) ? App.Jellyfin.AudioUrl(t.Location) : "", "plex" => App.Plex.PartUrl(t.Location), _ => t.Location },
+        Url = t.Source switch { "jellyfin" => JellyfinClient.IsDirect(t.Location) ? App.Jellyfin.AudioUrl(t.Location) : "", "plex" => App.Plex.PartUrl(t.Location), "pc" => SyncClient.StreamUrl(t.Location), _ => t.Location },
         // A converted stream gets a fresh server session each time it starts.
         Resolve = t.Source == "jellyfin" && !JellyfinClient.IsDirect(t.Location) ? () => Task.FromResult(App.Jellyfin.AudioUrl(t.Location)) : null,
         SeekUrl = t.Source == "jellyfin" && !JellyfinClient.IsDirect(t.Location) ? ms => App.Jellyfin.AudioUrl(t.Location, ms) : null

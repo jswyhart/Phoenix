@@ -116,7 +116,7 @@ public class SyncServer
         }
     }
 
-    record Request(string Method, string Path, Dictionary<string, string> Headers, byte[] Body);
+    record Request(string Method, string Path, Dictionary<string, string> Headers, byte[] Body, string Query = "");
 
     static async Task<Request?> ReadRequestAsync(Stream s, CancellationToken ct)
     {
@@ -153,13 +153,14 @@ public class SyncServer
                 have += n;
             }
         }
-        return new Request(first[0], Uri.UnescapeDataString(first[1].Split('?')[0]), headers, body);
+        var target = first[1].Split('?', 2);
+        return new Request(first[0], Uri.UnescapeDataString(target[0]), headers, body, target.Length > 1 ? target[1] : "");
     }
 
-    static async Task WriteHeadAsync(Stream s, int status, string type, long length, CancellationToken ct)
+    static async Task WriteHeadAsync(Stream s, int status, string type, long length, CancellationToken ct, string extra = "")
     {
-        var reason = status switch { 200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 408 => "Request Timeout", 429 => "Too Many Requests", _ => "Error" };
-        var head = $"HTTP/1.1 {status} {reason}\r\nContent-Type: {type}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n";
+        var reason = status switch { 200 => "OK", 206 => "Partial Content", 416 => "Range Not Satisfiable", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 408 => "Request Timeout", 429 => "Too Many Requests", _ => "Error" };
+        var head = $"HTTP/1.1 {status} {reason}\r\nContent-Type: {type}\r\nContent-Length: {length}\r\n{extra}Connection: close\r\n\r\n";
         await s.WriteAsync(Encoding.ASCII.GetBytes(head), ct);
     }
 
@@ -170,10 +171,30 @@ public class SyncServer
         await s.WriteAsync(bytes, ct);
     }
 
-    static async Task SendFileAsync(Stream s, string path, CancellationToken ct)
+    /// <summary>
+    /// Sends a file: all of it, or the piece a player asked for (so it can start at once and jump within a song), with
+    /// its real media type so a browser plays it.
+    /// </summary>
+    static async Task SendFileAsync(Stream s, string path, CancellationToken ct, string? range = null)
     {
         await using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16, true);
-        await WriteHeadAsync(s, 200, "application/octet-stream", f.Length, ct);
+        var type = Halcyon.Services.MediaServe.TypeOf(path);
+        if (Halcyon.Services.MediaServe.Range(range, f.Length) is { } part)
+        {
+            var count = part.End - part.Start + 1;
+            await WriteHeadAsync(s, 206, type, count, ct, $"Accept-Ranges: bytes\r\nContent-Range: bytes {part.Start}-{part.End}/{f.Length}\r\n");
+            f.Position = part.Start;
+            var buffer = new byte[1 << 16];
+            while (count > 0)
+            {
+                var n = await f.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, count)), ct);
+                if (n == 0) break;
+                await s.WriteAsync(buffer.AsMemory(0, n), ct);
+                count -= n;
+            }
+            return;
+        }
+        await WriteHeadAsync(s, 200, type, f.Length, ct, "Accept-Ranges: bytes\r\n");
         await f.CopyToAsync(s, 1 << 16, ct);
     }
 
@@ -231,6 +252,7 @@ public class SyncServer
                 return;
             }
             var hasCode = req.Headers.TryGetValue("X-Halcyon-Code", out var code);
+            if (!hasCode && Halcyon.Services.MediaServe.Query(req.Query, "k") is { Length: > 0 } inAddress) { code = inAddress; hasCode = true; }
             if (!hasCode || !PhonePairing.Allowed(code, App.Settings.SyncCode, out var phone))
             {
                 if (hasCode) NoteCode(from, false);   // a request with no code at all is the remote page asking before it has one
@@ -245,9 +267,9 @@ public class SyncServer
             if (req.Path == "/sync/library")
                 await SendAsync(s, 200, LibraryJson(tracks), ct);
             else if (req.Path.StartsWith("/sync/file/") && Find(tracks, req.Path) is { } t && File.Exists(t.SourceId))
-                await SendFileAsync(s, t.SourceId, ct);
+                await SendFileAsync(s, t.SourceId, ct, req.Headers.GetValueOrDefault("Range"));
             else if (req.Path.StartsWith("/sync/art/") && Find(tracks, req.Path) is { } a && IsLocalFile(a.ArtPath))
-                await SendFileAsync(s, a.ArtPath, ct);
+                await SendFileAsync(s, a.ArtPath, ct, req.Headers.GetValueOrDefault("Range"));
             else if (req.Path == "/remote/state")
                 await SendAsync(s, 200, RemoteControl.StateJson(), ct);
             else if (req.Path == "/remote/command" && req.Method == "POST")
