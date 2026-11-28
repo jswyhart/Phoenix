@@ -82,7 +82,9 @@ public static class Screens
             else rows.AddRange(items.Select(Tile));   // each section is a list down the screen, not a sideways strip
         }
         var page = new Page(a, "quickplay") { ReloadOnRatings = true };
-        page.Actions(("play liked", () => P.PlayTracks(Lib.Liked())), ("shuffle liked", () => P.PlayShuffled(Lib.Liked())), ("shuffle everything", () => P.PlayShuffled(Lib.Tracks)), ("listening stats", () => a.Push(MoreScreens.Stats(a))));
+        var links = new List<(string, Action)> { ("play liked", () => P.PlayTracks(Lib.Liked())), ("shuffle liked", () => P.PlayShuffled(Lib.Liked())), ("shuffle everything", () => P.PlayShuffled(Lib.Tracks)), ("listening stats", () => a.Push(MoreScreens.Stats(a))) };
+        if (App.Sync.IsPaired) links.Insert(0, ("remote for the pc", () => RemoteScreen.Open(a)));   // the PC's music, worked from here
+        page.Actions(links.ToArray());
         return page.List(() =>
         {
             var rows = new List<Row>();

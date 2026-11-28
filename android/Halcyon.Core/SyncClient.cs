@@ -47,7 +47,16 @@ public class SyncClient
     /// <summary>True for a playlist that is synced: ticked here, or the PC's own "Phone sync" list.</summary>
     public bool IsChosen(string playlistName) =>
         string.Equals(playlistName, PhoneListName, StringComparison.OrdinalIgnoreCase) || State.Playlists.Contains(playlistName, StringComparer.OrdinalIgnoreCase);
-    readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(10) };
+    readonly HttpClient _http = Client(TimeSpan.FromMinutes(10));
+
+    /// <summary>A connection to the computer that says what this device is ("Phoenix-Android/1.0 (tablet; Galaxy Tab)").</summary>
+    static HttpClient Client(TimeSpan timeout)
+    {
+        var c = new HttpClient { Timeout = timeout };
+        var name = new string(App.DeviceName.Where(ch => ch >= ' ' && ch != '(' && ch != ')' && ch < 127).ToArray());
+        c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"Phoenix-Android/1.0 ({App.DeviceKind}; {name})");
+        return c;
+    }
     static Settings S => App.Settings;
     static string StatePath => Path.Combine(AppPaths.DataDir, "sync.json");
 
@@ -150,7 +159,7 @@ public class SyncClient
 
     // ---------- pairing ----------
 
-    static readonly HttpClient Quick = new() { Timeout = TimeSpan.FromSeconds(4) };
+    static readonly HttpClient Quick = Client(TimeSpan.FromSeconds(4));
 
     /// <summary>What a computer says about itself: its name, lasting id, and whether it can be paired with by asking (2) or only by code (1).</summary>
     public record PcInfo(string Name, string Id, int Pairing);
@@ -174,8 +183,8 @@ public class SyncClient
         if (S.SyncDeviceId == "") S.SyncDeviceId = Guid.NewGuid().ToString("N");
         var info = await InfoAsync(host) ?? throw new Exception("Can't reach Phoenix at " + host + ". Check that the PC and the phone are on the same Wi-Fi network, and that phone sync is turned on there.");
         if (info.Pairing < 2) throw new Exception("Phoenix on that PC is older and can only pair with its six-digit code: update it, or enter the code.");
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2.5) };
-        var body = JsonSerializer.Serialize(new { name = phoneName, device = S.SyncDeviceId, token });
+        using var http = Client(TimeSpan.FromMinutes(2.5));
+        var body = JsonSerializer.Serialize(new { name = phoneName, device = S.SyncDeviceId, token, kind = App.DeviceKind });
         HttpResponseMessage res;
         try { res = await http.PostAsync($"http://{(host.Contains(':') ? host : $"{host}:{Port}")}/sync/pair", new StringContent(body, Encoding.UTF8, "application/json")); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { throw new Exception("The PC stopped answering. Try again."); }

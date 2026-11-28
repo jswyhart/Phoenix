@@ -199,7 +199,7 @@ public static class Ui
     }
 }
 
-public enum IconKind { Play, Pause, Next, Prev, Heart, HeartFull, HeartBroken, Shuffle, Repeat, RepeatOne, Search, Back, Down, More, Queue, Close, Bars, Plus, Refresh, Bookmark }
+public enum IconKind { Play, Pause, Next, Prev, Heart, HeartFull, HeartBroken, Shuffle, Repeat, RepeatOne, Search, Back, Down, More, Queue, Close, Bars, Plus, Refresh, Bookmark, Remote }
 
 /// <summary>Line icons drawn in code on a 24×24 grid, so the app ships no icon font or bitmap assets.</summary>
 public class IconDrawable : Drawable
@@ -283,6 +283,12 @@ public class IconDrawable : Drawable
             case IconKind.Close: canvas.DrawLine(6, 6, 18, 18, _stroke); canvas.DrawLine(18, 6, 6, 18, _stroke); break;
             case IconKind.Bars: canvas.DrawRect(4, 12, 7, 19, _fill); canvas.DrawRect(8.5f, 6, 11.5f, 19, _fill); canvas.DrawRect(13, 10, 16, 19, _fill); canvas.DrawRect(17.5f, 14, 20.5f, 19, _fill); break;
             case IconKind.Plus: canvas.DrawLine(12, 5, 12, 19, _stroke); canvas.DrawLine(5, 12, 19, 12, _stroke); break;
+            case IconKind.Remote:
+                // a remote control: its body, a round button, and four small keys
+                canvas.DrawRoundRect(new RectF(7.5f, 2.5f, 16.5f, 21.5f), 2.5f, 2.5f, _stroke);
+                canvas.DrawCircle(12, 8, 2.2f, _stroke);
+                foreach (var (x, y) in new[] { (10f, 14f), (14f, 14f), (10f, 17.5f), (14f, 17.5f) }) canvas.DrawCircle(x, y, 0.9f, _fill);
+                break;
             case IconKind.Bookmark: canvas.DrawPath(Poly(true, 7, 4, 17, 4, 17, 20, 12, 15.5f, 7, 20), _stroke); break;
             case IconKind.Refresh:
                 canvas.DrawArc(5, 5, 19, 19, -50, 290, false, _stroke);

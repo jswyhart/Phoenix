@@ -8,7 +8,8 @@ import type { SettingsPage } from "./settings";
 
 export interface PhoneState {
   enabled: boolean; running: boolean; error: string; code: string; addresses: string[]; name: string; port: number;
-  qr: string; qrUrl: string; phones: { id: string; name: string; when: string }[];
+  qr: string; qrUrl: string; phones: { id: string; name: string; when: string; kind: string }[];
+  connected: { name: string; kind: string; doing: string }[]; pictureKind: string; remoteQr: string; remoteUrl: string;
 }
 export const computer = isMac ? "Mac" : "PC";
 
@@ -33,6 +34,16 @@ Allow it?`, "allow");
   });
 }
 
+/** A small drawing of a kind of device: a phone, a tablet or a computer. */
+export function kindIcon(kind: string): HTMLElement {
+  const span = h("span.kindicon", { title: kind });
+  const shape = kind === "tablet" ? '<rect x="3" y="4.5" width="18" height="15" rx="2"/>'
+    : kind === "computer" ? '<rect x="2" y="3" width="20" height="13" rx="1"/><path d="M12 16v4M8 20.5h8"/>'
+    : '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18.5h2"/>';
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${shape}</svg>`;
+  return span;
+}
+
 export function phonePage(): Page {
   let songs: Song[] = [], dirty = false, seq = 0;
   const status = h("div", { style: { color: "var(--accent)" } });
@@ -48,10 +59,21 @@ export function phonePage(): Page {
   });
   const empty = h("div.center-note.hidden", { style: { background: "none", pointerEvents: "none" } },
     h("div.faint", { style: { maxWidth: "460px" } }, "Nothing is chosen here yet. Right-click songs, albums, artists or playlists in your collection and choose “Add to phone sync list”. The phone can also choose its own playlists, artists and albums."));
-  // the phone itself: an outline with the accent-coloured screen
-  const picture = h("div", { style: { width: "120px", height: "200px", margin: "6px 0 18px 0", position: "relative", border: "3px solid var(--fg-faint)", borderRadius: "14px", background: "var(--bg-alt)" } },
-    h("div", { style: { position: "absolute", inset: "19px 8px 27px 8px", background: "var(--grad)" } }),
-    h("div", { style: { position: "absolute", left: "51px", bottom: "6px", width: "12px", height: "12px", border: "2px solid var(--fg-faint)", borderRadius: "6px" } }));
+  // the device itself, as the one using Phoenix now (or paired last) is: a phone, a tablet or a computer
+  const picture = h("div", { style: { margin: "6px 0 18px 0" } });
+  function drawPicture(kind: string) {
+    if (picture.dataset.kind === kind) return;
+    picture.dataset.kind = kind;
+    const frame = (w: number, hgt: number, radius: number, inset: string) => h("div", { style: { width: `${w}px`, height: `${hgt}px`, position: "relative", border: "3px solid var(--fg-faint)", borderRadius: `${radius}px`, background: "var(--bg-alt)" } },
+      h("div", { style: { position: "absolute", inset, background: "var(--grad)" } }));
+    picture.replaceChildren(kind === "tablet" ? frame(200, 150, 12, "11px 13px 11px 13px")
+      : kind === "computer" ? h("div", frame(210, 132, 4, "7px"), h("div", { style: { width: "30px", height: "18px", margin: "0 auto 0 90px", background: "var(--fg-faint)" } }), h("div", { style: { width: "90px", height: "4px", margin: "0 0 0 60px", borderRadius: "2px", background: "var(--fg-faint)" } }))
+      : (() => { const f = frame(120, 200, 14, "19px 8px 27px 8px"); f.append(h("div", { style: { position: "absolute", left: "51px", bottom: "6px", width: "12px", height: "12px", border: "2px solid var(--fg-faint)", borderRadius: "6px" } })); return f; })());
+  }
+  drawPicture("phone");
+  // the devices using this computer now, each with its kind's icon
+  const connectedBox = h("div", { style: { marginTop: "14px" } });
+  const remoteBox = h("div", { style: { marginTop: "14px" } });
   const turnOn = pill("TURN ON PHONE SYNC", async () => {
     const r = await call<PhoneState>("phone.enable", { on: true });
     shell.setStatus(r.running ? "phone sync is on: pair a phone under sync options" : "phone sync couldn't start");
@@ -60,7 +82,8 @@ export function phonePage(): Page {
   const options = pill("SYNC OPTIONS", () => { shell.navigate("settings"); shell.get<SettingsPage>("settings").showCategory("phone"); });
   const left = h("div", { style: { marginRight: "30px" } },
     h("div.h2", { style: { fontSize: "34px" } }, "phone"), picture, status, detail,
-    h("div", { style: { marginTop: "18px", display: "flex", flexWrap: "wrap", rowGap: "8px" } }, turnOn, options));
+    connectedBox,
+    h("div", { style: { marginTop: "18px", display: "flex", flexWrap: "wrap", rowGap: "8px" } }, turnOn, options), remoteBox);
   const right = h("div.pane", listCap, header.el, h("div", { style: { flex: "1 1 0", minHeight: "0", position: "relative" } }, list.el, empty),
     h("div", { style: { marginTop: "10px", flex: "none" } },
       pill("REMOVE", async () => { const ids = list.selected().map(s => s.id); if (ids.length) await call("phone.remove", { ids }); }),
@@ -79,6 +102,13 @@ export function phonePage(): Page {
     empty.classList.toggle("hidden", songs.length > 0);
     listCap.textContent = `PHONE SYNC LIST  ${songs.length}   ·   ${v.total}`;
     const s = v.state;
+    drawPicture(s.pictureKind || "phone");
+    connectedBox.replaceChildren(...(s.connected.length ? [h("div.cap", { style: { marginBottom: "4px" } }, "CONNECTED NOW"),
+      ...s.connected.map(c => h("div", { style: { display: "flex", alignItems: "center", gap: "10px", margin: "3px 0" } }, kindIcon(c.kind),
+        h("div", h("div", c.name), h("div.dim", { style: { fontSize: "12px" } }, c.doing || "connected"))))] : []));
+    remoteBox.replaceChildren(...(s.remoteQr ? [h("div.cap", { style: { marginBottom: "6px" } }, "REMOTE ON ANY PHONE"),
+      h("img", { src: s.remoteQr, width: 130, height: 130, title: s.remoteUrl, style: { background: "#fff", padding: "5px", imageRendering: "pixelated", display: "block" } }),
+      h("div.note", { style: { marginTop: "6px" } }, "Point a phone's camera here: the remote opens in its browser, to play music here or on the phone itself. No app needed.")] : []));
     turnOn.style.display = s.enabled ? "none" : "";
     options.textContent = "SYNC OPTIONS";
     if (!s.enabled) {

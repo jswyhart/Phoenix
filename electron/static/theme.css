@@ -340,3 +340,6 @@ body.minibody { -webkit-app-region: drag; background: var(--bg-alt); }
 
 /* generated lyrics: a line's translation, quieter, under it */
 .lyrictr { font-size: 0.85em; font-style: italic; opacity: 0.75; margin-top: 1px; }
+
+/* phone page: the kind of each connected device */
+.kindicon { width: 24px; display: inline-flex; justify-content: center; color: var(--accent); flex: none; }

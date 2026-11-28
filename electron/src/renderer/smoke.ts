@@ -352,6 +352,7 @@ async function run() {
     shell.navigate("music");
     shell.navigate("phone");
     await settle(500);
+    check("the phone page shows a QR code that opens the remote on any phone", [...document.querySelectorAll("img")].some(i => (i.title || "").endsWith("/remote") && i.src.startsWith("data:image/png")));
     check("phone page shows it is ready, the code and the list", text("#root").includes("READY TO SYNC OVER WI-FI") && text("#root").includes("No phone is paired yet") && text("#root").includes("PHONE SYNC LIST  3") && document.querySelectorAll(".songrow.full").length === 3,
       `${document.querySelectorAll(".songrow.full").length} rows`);
     await shot("17-phone");

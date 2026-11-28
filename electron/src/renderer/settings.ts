@@ -2,7 +2,7 @@
 // Laid out like the Windows app: SOFTWARE / SERVERS across the top, categories down the left, the chosen one on the right.
 import { call, host, on, SettingsState } from "./api";
 import { debounce, Page, shell } from "./shell";
-import { computer, PhoneState } from "./phone";
+import { computer, kindIcon, PhoneState } from "./phone";
 import { confirm, h, pill, tabs, VList } from "./ui";
 import { listeningPanel, storagePanel, tabsSection, updatesPanel, visualizerSection } from "./settingsMore";
 import { customTabsSection, streamingPanel } from "./settingsWeb";
@@ -211,6 +211,7 @@ export function settingsPage(): SettingsPage {
     if (!on) return;
     if (s.qr) { qrImg.src = s.qr; qrImg.title = s.qrUrl; }
     phonesBox.replaceChildren(...(s.phones.length === 0 ? [h("div.note", "none yet")] : s.phones.map(p => h("div", { style: { display: "flex", alignItems: "center", margin: "2px 0 6px 0", maxWidth: "520px" } },
+      (() => { const i = kindIcon(p.kind); i.style.marginRight = "8px"; return i; })(),
       h("div", { style: { flex: "1" } }, h("div", p.name), h("div.dim", p.when)),
       pill("FORGET", async () => {
         if (!await confirm(`Forget “${p.name}”? It will have to pair again to sync with this ${computer}. Music already on the phone stays there.`, "forget")) return;

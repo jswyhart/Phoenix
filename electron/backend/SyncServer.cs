@@ -177,7 +177,8 @@ public class SyncServer
     static async Task SendAsync(Stream s, int status, string text, CancellationToken ct, string type = "application/json")
     {
         var bytes = Encoding.UTF8.GetBytes(text);
-        await WriteHeadAsync(s, status, type, bytes.Length, ct);
+        // a page or an answer is never kept by the browser: after an update the phone shows the new one at once
+        await WriteHeadAsync(s, status, type, bytes.Length, ct, "Cache-Control: no-store\r\n");
         await s.WriteAsync(bytes, ct);
     }
 
@@ -250,6 +251,7 @@ public class SyncServer
                 return;
             }
             Halcyon.Services.PhonePairing.Seen(phone, req.Headers.GetValueOrDefault("X-Halcyon-Progress"));
+            Halcyon.Services.PhonePairing.Saw(from, req.Headers.GetValueOrDefault("User-Agent"), phone, req.Path);
 
             // the library is only touched on the helper's working thread; requests arrive on others
             var tracks = new List<Track>();

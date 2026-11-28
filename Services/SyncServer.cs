@@ -167,7 +167,8 @@ public class SyncServer
     static async Task SendAsync(Stream s, int status, string text, CancellationToken ct, string type = "application/json")
     {
         var bytes = Encoding.UTF8.GetBytes(text);
-        await WriteHeadAsync(s, status, type, bytes.Length, ct);
+        // a page or an answer is never kept by the browser: after an update the phone shows the new one at once
+        await WriteHeadAsync(s, status, type, bytes.Length, ct, "Cache-Control: no-store\r\n");
         await s.WriteAsync(bytes, ct);
     }
 
@@ -262,6 +263,7 @@ public class SyncServer
             }
             NoteCode(from, true);
             PhonePairing.Seen(phone, req.Headers.GetValueOrDefault("X-Halcyon-Progress"));
+            PhonePairing.Saw(from, req.Headers.GetValueOrDefault("User-Agent"), phone, req.Path);
 
             var tracks = App.Lib.Tracks.Where(t => t.IsLocal).ToList();
             if (req.Path == "/sync/library")

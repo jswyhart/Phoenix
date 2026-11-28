@@ -234,9 +234,9 @@ public static class SettingsScreen
                 Title = "theme", Trail = S.Theme == "system" ? "follow the phone" : S.Theme,
                 Sub = S.Theme == "system" ? $"light or dark as the phone is set (now {(Th.Dark ? "dark" : "light")})" : "",
                 Click = () => Ui.Menu(a, "Theme",
-                    ("light", () => { S.Theme = "light"; S.Save(); a.ApplyThemeAndRestart(); }),
-                    ("dark", () => { S.Theme = "dark"; S.Save(); a.ApplyThemeAndRestart(); }),
-                    ("follow the phone (light or dark as it is set)", () => { S.Theme = "system"; S.Save(); a.ApplyThemeAndRestart(); }))
+                    ("light", () => { S.Theme = "light"; S.ThemePicked = true; S.Save(); a.ApplyThemeAndRestart(); }),
+                    ("dark", () => { S.Theme = "dark"; S.ThemePicked = true; S.Save(); a.ApplyThemeAndRestart(); }),
+                    ("follow the phone (light or dark as it is set)", () => { S.Theme = "system"; S.ThemePicked = true; S.Save(); a.ApplyThemeAndRestart(); }))
             });
             rows.Add(new Row
             {

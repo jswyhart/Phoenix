@@ -5,6 +5,30 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+Next version
+------------------
+
+New
+- The phone page on the computer shows the devices connected now (a phone, tablet or computer,
+  with its own icon, its name or model, and what it's doing: using the remote, streaming,
+  syncing), and its picture is of the device using it: a phone, a tablet or a computer. The
+  paired phones in settings have their own icons too. Phones and tablets say what they are when
+  they pair; a browser is recognised from what it says about itself.
+- A QR code on the phone page opens the remote on any phone's camera, with no app.
+- Android: a remote button in the top bar (and "remote for the pc" on quickplay) whenever a PC
+  is paired.
+
+Changed
+- Android: the theme follows the phone's light or dark setting unless one is chosen by hand.
+- The remote page is never kept by a browser, so a phone shows the new version at once after an
+  update.
+
+Fixed
+- The remote, turned sideways: one compact line on top, the cover on the left as tall as the
+  screen allows, and the song, its controls and the queue beside it, instead of the cover filling
+  the screen and the controls out of reach below it.
+
+
 1.0.10 — 2026-11-28
 ------------------
 

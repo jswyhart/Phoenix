@@ -549,6 +549,23 @@ public static partial class Smoke
                 badToken.Status == HttpStatusCode.Forbidden && qrPair.Status == HttpStatusCode.OK && pairPage.Contains("intent://") && pairPage.Contains("scheme=phoenix")
                 && info.Contains(PhonePairing.PcId) && info.Contains("\"pairing\":2") && PhonePairing.QrPng("http://192.168.1.2:47800/pair#t=x").Length > 200,
                 $"wrong token {(int)badToken.Status}, QR {(int)qrPair.Status}");
+            // a device using the computer is recognised: what it is and what it's called, from what it says about itself
+            PhonePairing.ForgetClients();
+            using (var tab = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{SyncServer.Port}/remote/state"))
+            {
+                tab.Headers.Add("X-Halcyon-Code", "246813");
+                tab.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Linux; Android 16; SM-X230 Build/BP2A.250605.031; wv) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36");
+                await http.SendAsync(tab);
+            }
+            var seen = PhonePairing.Connected.FirstOrDefault();
+            Check("a device using the computer is recognised: a tablet, a phone or a computer, with its name, and what it's doing",
+                seen is { Kind: "tablet", Name: "SM-X230", Doing: "using the remote" }
+                && PhonePairing.FromAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)") == ("phone", "iPhone")
+                && PhonePairing.FromAgent("Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit Mobile Safari") == ("phone", "Pixel 9")
+                && PhonePairing.FromAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)") == ("computer", "Windows PC")
+                && PhonePairing.FromAgent("Phoenix-Android/1.0 (tablet; Galaxy Tab A9+)") == ("tablet", "Galaxy Tab A9+")
+                && PhoneView.KindGlyph("tablet") != PhoneView.KindGlyph("phone"),
+                $"{seen?.Kind} “{seen?.Name}” {seen?.Doing}");
             PhonePairing.Forget(listed?.Id ?? "");
             var forgotten = await Library(key);
             Check("a forgotten phone's key no longer works", forgotten == HttpStatusCode.Unauthorized && PhonePairing.Phones.Count == 1, $"{(int)forgotten}");

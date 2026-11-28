@@ -289,6 +289,11 @@ public partial class SettingsView : UserControl
             }, "This phone has to pair again to sync", new Thickness(12, 0, 0, 0));
             DockPanel.SetDock(forget, Dock.Right);
             row.Children.Add(forget);
+            var kindIcon = new TextBlock { Text = PhoneView.KindGlyph(phone.Kind), FontSize = 18, Width = 30, VerticalAlignment = VerticalAlignment.Center, ToolTip = phone.Kind };
+            kindIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Icons");
+            kindIcon.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+            DockPanel.SetDock(kindIcon, Dock.Left);
+            row.Children.Add(kindIcon);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = phone.Name, FontSize = 14 });
             var when = phone.LastSync > 0 ? $"last synced {Fmt.Ago(phone.LastSync)}" + (phone.LastSummary != "" ? $" ({phone.LastSummary})" : "")

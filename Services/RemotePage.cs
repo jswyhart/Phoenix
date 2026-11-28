@@ -81,6 +81,23 @@ li.item .dur{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums
 #pair input{font:inherit;font-size:28px;letter-spacing:.2em;text-align:center;width:9em;background:#161616;color:var(--fg);border:1px solid var(--line);padding:10px;margin:14px 0}
 #pair button{border:1px solid var(--fg);border-radius:20px;padding:8px 26px}
 .empty{color:var(--faint);padding:24px 0;text-align:center}
+/* a phone turned sideways (or any short, wide window): one compact line on top, the cover on the left as tall as
+   the screen allows, and the song, its controls and the queue in a column beside it */
+@media (orientation:landscape) and (max-height:620px){
+ body{max-width:1100px;padding-bottom:70px}
+ header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:6px 0}
+ .top{display:none}
+ .where{margin:0;flex:1 1 300px;max-width:440px}
+ .where button{padding:6px}
+ .tabs{margin:0;font-size:20px}
+ .np{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
+ #art{width:min(calc(100vh - 78px),46vw);margin-top:4px}
+ .side{max-height:calc(100vh - 66px);overflow-y:auto;padding-right:4px}
+ h1{margin-top:2px;font-size:24px}
+ .b{width:46px;height:46px}.b.big{width:60px;height:60px}.b.big svg{width:28px;height:28px}
+ .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+ #menu{left:auto;right:16px;bottom:12px;width:340px;border:1px solid var(--line)}
+}
 </style></head><body>
 <div id="pair"><div>Enter the pairing code shown in Phoenix on the computer<br><span style="color:var(--faint);font-size:13px">settings → phone → sync options</span></div>
 <input id="code" inputmode="numeric" maxlength="6" autocomplete="off"><br><button id="go">connect</button><div id="pairnote" style="color:var(--accent);margin-top:12px;min-height:20px"></div></div>
@@ -93,8 +110,9 @@ li.item .dur{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums
  <div class="tabs"><button id="tabnow" class="on">now playing</button><button id="tablib">collection</button></div>
 </header>
 
-<section id="nowview">
+<section id="nowview"><div class="np">
 <div id="art">&#9835;</div>
+<div class="side">
 <h1 id="title">nothing playing</h1><div id="artist"></div><div id="album"></div>
 <div class="row" style="margin-top:14px"><span class="time" id="pos"></span><input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="position"><span class="time" id="dur"></span></div>
 <div class="row" id="buttons">
@@ -109,6 +127,7 @@ li.item .dur{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums
 <button class="b small off" id="sleep" aria-label="sleep timer"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button></div>
 <div id="note"></div>
 <h2 id="queuehead"></h2><ul id="queue"></ul>
+</div></div>
 </section>
 
 <section id="libview" style="display:none">

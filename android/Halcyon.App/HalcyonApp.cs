@@ -26,7 +26,13 @@ public class HalcyonApp : Application
         // Music copied from the PC lives in the shared Music folder, so other players and file managers see it too.
         App.SyncDir = System.IO.Path.Combine(Android.OS.Environment.GetExternalStoragePublicDirectory(Android.OS.Environment.DirectoryMusic!)!.AbsolutePath, "Halcyon");
         Engine = new ExoEngine(this);
+        // what this device is, for the computer it syncs with: its model, and a tablet (short side 600 dp or more) or a phone
+        var dm = Resources!.DisplayMetrics!;
+        App.DeviceKind = Math.Min(dm.WidthPixels, dm.HeightPixels) / dm.Density >= 600 ? "tablet" : "phone";
+        App.DeviceName = SyncScreen.PhoneName;
         App.Init(FilesDir!.AbsolutePath, Engine, DefaultSettings);
+        // a theme never chosen by hand follows the phone (it used to start out light)
+        if (!App.Settings.ThemePicked && App.Settings.Theme == "light") { App.Settings.Theme = "system"; App.Settings.Save(); }
         App.Resume();   // pick up where you left off: the queue, paused where it was
         // and kept up to date as it goes, since Android may end Phoenix without warning (a new version installed, memory short)
         App.Player.CurrentChanged += KeepQueue;
@@ -52,7 +58,7 @@ public class HalcyonApp : Application
     static Settings DefaultSettings()
     {
         static string Dir(string type) => Android.OS.Environment.GetExternalStoragePublicDirectory(type)!.AbsolutePath;
-        var s = new Settings();
+        var s = new Settings { Theme = "system" };   // light or dark as the phone is set, until chosen otherwise
         s.MusicFolders.Add(Dir(Android.OS.Environment.DirectoryMusic!));
         s.VideoFolders.Add(Dir(Android.OS.Environment.DirectoryMovies!));
         s.PictureFolders.Add(Dir(Android.OS.Environment.DirectoryPictures!));

@@ -24,6 +24,8 @@ public static class PhonePairing
 {
     public record Phone(string Id, string Name, string KeyHash, long Paired)
     {
+        /// <summary>"phone", "tablet" or "computer": what it said it is when it paired (its picture on this computer).</summary>
+        public string Kind { get; set; } = "phone";
         public long LastSeen { get; set; }
         public long LastSync { get; set; }
         public string LastSummary { get; set; } = "";
@@ -99,10 +101,11 @@ public static class PhonePairing
 
     static string NewKey() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
 
-    static (Phone Phone, string Key) Add(string name, string deviceId)
+    static (Phone Phone, string Key) Add(string name, string deviceId, string kind = "phone")
     {
         var key = NewKey();
-        var phone = new Phone(deviceId is { Length: > 0 and <= 64 } ? deviceId : Guid.NewGuid().ToString("N"), Clean(name), Hash(key), Fmt.Now) { LastSeen = Fmt.Now };
+        var phone = new Phone(deviceId is { Length: > 0 and <= 64 } ? deviceId : Guid.NewGuid().ToString("N"), Clean(name), Hash(key), Fmt.Now)
+            { LastSeen = Fmt.Now, Kind = kind is "phone" or "tablet" or "computer" ? kind : "phone" };
         lock (Gate)
         {
             // the same phone pairing again replaces its old key
@@ -157,6 +160,77 @@ public static class PhonePairing
         Activity?.Invoke(phone, text);
     }
 
+    // ---------- who is connected now ----------
+
+    /// <summary>A device using this computer just now: a paired phone, or a browser with the remote page open.</summary>
+    public record Client(string Address)
+    {
+        public string Name { get; set; } = "";
+        /// <summary>"phone", "tablet" or "computer".</summary>
+        public string Kind { get; set; } = "phone";
+        /// <summary>"using the remote", "streaming", "syncing" or "browsing".</summary>
+        public string Doing { get; set; } = "";
+        public DateTime Seen { get; set; }
+    }
+
+    static readonly ConcurrentDictionary<string, Client> Clients = new();
+    /// <summary>A device came along, or started doing something else: what the computer shows can be redrawn.</summary>
+    public static event Action? ClientsChanged;
+
+    /// <summary>The devices seen in the last two minutes, latest first.</summary>
+    public static List<Client> Connected =>
+        Clients.Values.Where(c => DateTime.UtcNow - c.Seen < TimeSpan.FromMinutes(2)).OrderByDescending(c => c.Seen).ToList();
+
+    /// <summary>
+    /// Notes a request from a device: what it is (from its pairing, or what its browser says about itself) and what it
+    /// is doing (the remote, streaming, syncing).
+    /// </summary>
+    public static void Saw(string address, string? agent, Phone? phone, string path)
+    {
+        if (address == "") return;
+        var (kind, name) = phone != null ? (phone.Kind, phone.Name) : FromAgent(agent ?? "");
+        var doing = path.StartsWith("/remote") ? "using the remote" : path.StartsWith("/sync/file") ? "streaming"
+                  : path is "/sync/stats" or "/sync/done" ? "syncing" : path == "/sync/library" ? "browsing" : "";
+        var fresh = false;
+        var c = Clients.GetOrAdd(address, a => { fresh = true; return new Client(a); });
+        // a phone syncing asks for files too: it stays "syncing" while it does
+        if (doing == "streaming" && c.Doing == "syncing" && DateTime.UtcNow - c.Seen < TimeSpan.FromSeconds(30)) doing = "syncing";
+        if (doing == "browsing" && c.Doing != "" && DateTime.UtcNow - c.Seen < TimeSpan.FromSeconds(30)) doing = c.Doing;
+        var changed = fresh || c.Kind != kind || c.Name != name || (doing != "" && c.Doing != doing) || DateTime.UtcNow - c.Seen > TimeSpan.FromMinutes(2);
+        (c.Kind, c.Name, c.Seen) = (kind, name, DateTime.UtcNow);
+        if (doing != "") c.Doing = doing;
+        if (changed) ClientsChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// What a device is, from what its browser (or the Phoenix phone app) says about itself: ("phone", "Pixel 8"),
+    /// ("tablet", "SM-X230"), ("computer", "Windows PC")…
+    /// </summary>
+    public static (string Kind, string Name) FromAgent(string agent)
+    {
+        // the Phoenix phone app: "Phoenix-Android/1.0 (tablet; Galaxy Tab A9+)"
+        var app = System.Text.RegularExpressions.Regex.Match(agent, @"Phoenix-Android/\S*\s*\((phone|tablet);\s*([^)]*)\)");
+        if (app.Success) return (app.Groups[1].Value, Clean(app.Groups[2].Value));
+        if (agent.Contains("iPad")) return ("tablet", "iPad");
+        if (agent.Contains("iPhone")) return ("phone", "iPhone");
+        if (agent.Contains("Android"))
+        {
+            // "Android 16; SM-X230 Build/…" or "Android 14; Pixel 8)": the model, when the browser gives it
+            var model = System.Text.RegularExpressions.Regex.Match(agent, @"Android [\d.]+;\s*([^;)]+?)(?:\s+Build/[^;)]*)?[;)]");
+            var m = model.Success && model.Groups[1].Value.Trim() is { Length: > 1 } found && found != "K" ? found.Trim() : "";
+            var tablet = !agent.Contains("Mobile");
+            return (tablet ? "tablet" : "phone", m != "" ? m : tablet ? "Android tablet" : "Android phone");
+        }
+        if (agent.Contains("CrOS")) return ("computer", "Chromebook");
+        if (agent.Contains("Macintosh")) return ("computer", "Mac");
+        if (agent.Contains("Windows")) return ("computer", "Windows PC");
+        if (agent.Contains("Linux") || agent.Contains("X11")) return ("computer", "Linux computer");
+        return ("phone", "a device");
+    }
+
+    /// <summary>For the self-test: forgets who was connected.</summary>
+    public static void ForgetClients() => Clients.Clear();
+
     // ---------- asking to pair ----------
 
     /// <summary>The token in the QR code: valid for ten minutes after the QR code is shown.</summary>
@@ -187,13 +261,14 @@ public static class PhonePairing
     /// </summary>
     public static async Task<(int Status, string Json)> HandlePairAsync(byte[] body, string from, string pcName, CancellationToken ct)
     {
-        string name, device, token;
+        string name, device, token, kind;
         try
         {
             var j = JsonDocument.Parse(body).RootElement;
             name = j.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
             device = j.TryGetProperty("device", out var d) ? d.GetString() ?? "" : "";
             token = j.TryGetProperty("token", out var t) ? t.GetString() ?? "" : "";
+            kind = j.TryGetProperty("kind", out var kd) ? kd.GetString() ?? "phone" : "phone";
         }
         catch { return (400, "{\"error\":\"bad request\"}"); }
 
@@ -202,7 +277,7 @@ public static class PhonePairing
         if (token != "")
         {
             if (!TokenMatches(token)) return (403, "{\"error\":\"this QR code has run out: show it again on the computer and scan it once more\"}");
-            return (200, Reply(Add(name, device).Key));
+            return (200, Reply(Add(name, device, kind).Key));
         }
 
         // one question at a time from each address, and only a few waiting at once
@@ -215,7 +290,7 @@ public static class PhonePairing
             Asked.Invoke(req);
             var answered = await Task.WhenAny(req.Decision.Task, Task.Delay(TimeSpan.FromMinutes(2), ct));
             if (answered != req.Decision.Task) return (408, "{\"error\":\"nobody answered on the computer\"}");
-            return req.Decision.Task.Result ? (200, Reply(Add(req.Name, device).Key)) : (403, "{\"error\":\"the computer said no\"}");
+            return req.Decision.Task.Result ? (200, Reply(Add(req.Name, device, kind).Key)) : (403, "{\"error\":\"the computer said no\"}");
         }
         finally { Pending.TryRemove(req.Id, out _); }
     }

@@ -34,6 +34,8 @@ public static class App
     /// <summary>Tells the image cache that a cover file was rewritten.</summary>
     public static Action<string> ArtInvalidate = _ => { };
     public static string DeviceName = "Android";
+    /// <summary>"phone" or "tablet": told to the computer, which shows this device's picture.</summary>
+    public static string DeviceKind = "phone";
     /// <summary>A self-test is running: settings are not written to disk.</summary>
     public static bool Testing;
 

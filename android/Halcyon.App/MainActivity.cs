@@ -24,6 +24,7 @@ public class MainActivity : Activity
     FrameLayout? _rail;
     LinearLayout _mini = null!;
     View _topBar = null!;
+    View _remoteIcon = null!;
     TextView _status = null!, _miniTitle = null!, _miniSub = null!;
     ImageView _miniArt = null!, _miniPlay = null!, _miniHeart = null!;
     ProgressBar _miniProgress = null!;
@@ -55,6 +56,11 @@ public class MainActivity : Activity
         _status = Ui.Text(this, "", 12, Th.FgDim);
         var top = Ui.RowOf(this, brand);
         top.AddView(_status, Ui.Weight());
+        // the remote for the paired PC, one tap away (when there is one)
+        _remoteIcon = Ui.Icon(this, IconKind.Remote, Th.Fg, 21, () => RemoteScreen.Open(this), 11);
+        _remoteIcon.ContentDescription = "remote control for the PC";
+        _remoteIcon.Visibility = App.Sync.IsPaired ? ViewStates.Visible : ViewStates.Gone;
+        top.AddView(_remoteIcon);
         top.AddView(Ui.Icon(this, IconKind.Search, Th.Fg, 20, () => Push(Screens.Search(this)), 11));
         _topBar = top;
         main.AddView(top, Ui.Fill());
@@ -252,6 +258,7 @@ public class MainActivity : Activity
         HalcyonApp.Main.RemoveCallbacks(_tick);
         HalcyonApp.Main.Post(_tick);
         _ = SyncScreen.AutoSync(this);   // the phone keeps itself up to date with the PC
+        _remoteIcon.Visibility = App.Sync.IsPaired ? ViewStates.Visible : ViewStates.Gone;
     }
 
     protected override void OnPause()

@@ -9,20 +9,49 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
         <StackPanel Margin="0,0,30,0">
-            <TextBlock Text="phone" Style="{StaticResource H2}" FontSize="34"/>
-            <Grid Width="120" Height="200" HorizontalAlignment="Left" Margin="0,6,0,18">
+            <TextBlock x:Name="KindTitle" Text="phone" Style="{StaticResource H2}" FontSize="34"/>
+            <!-- the device's picture: a phone, a tablet or a computer, as the one using Phoenix now (or paired last) is -->
+            <Grid x:Name="PicPhone" Width="120" Height="200" HorizontalAlignment="Left" Margin="0,6,0,18">
                 <Border BorderBrush="{DynamicResource FgFaint}" BorderThickness="3" CornerRadius="14" Background="{DynamicResource BgAlt}"/>
                 <Border Background="{DynamicResource AccentGrad}" Margin="11,22,11,30"/>
                 <Ellipse Width="12" Height="12" Stroke="{DynamicResource FgFaint}" StrokeThickness="2" VerticalAlignment="Bottom" Margin="0,0,0,9"/>
             </Grid>
+            <Grid x:Name="PicTablet" Width="200" Height="150" HorizontalAlignment="Left" Margin="0,6,0,18" Visibility="Collapsed">
+                <Border BorderBrush="{DynamicResource FgFaint}" BorderThickness="3" CornerRadius="12" Background="{DynamicResource BgAlt}"/>
+                <Border Background="{DynamicResource AccentGrad}" Margin="16,14,16,14"/>
+            </Grid>
+            <StackPanel x:Name="PicComputer" HorizontalAlignment="Left" Margin="0,6,0,18" Visibility="Collapsed">
+                <Grid Width="210" Height="132">
+                    <Border BorderBrush="{DynamicResource FgFaint}" BorderThickness="3" CornerRadius="4" Background="{DynamicResource BgAlt}"/>
+                    <Border Background="{DynamicResource AccentGrad}" Margin="10"/>
+                </Grid>
+                <Border Width="30" Height="18" Background="{DynamicResource FgFaint}"/>
+                <Border Width="90" Height="4" CornerRadius="2" Background="{DynamicResource FgFaint}"/>
+            </StackPanel>
             <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource Accent}"/>
             <TextBlock x:Name="DetailText" TextWrapping="Wrap" Foreground="{DynamicResource FgDim}" Margin="0,8,0,0"/>
+            <!-- the devices using this computer right now, each with its kind's icon -->
+            <StackPanel x:Name="ConnectedPanel" Margin="0,14,0,0" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource Cap}" Text="CONNECTED NOW" Margin="0,0,0,4"/>
+                <StackPanel x:Name="ConnectedList"/>
+            </StackPanel>
             <WrapPanel Margin="0,18,0,0">
                 <Button x:Name="TurnOnBtn" Style="{StaticResource PillBtn}" Content="TURN ON PHONE SYNC" Margin="0,0,10,8" Click="TurnOn_Click"/>
                 <Button x:Name="OptionsBtn" Style="{StaticResource PillBtn}" Content="SYNC OPTIONS" Margin="0,0,10,8" Click="Options_Click"/>
             </WrapPanel>
+            <!-- the remote on any phone, tablet or computer: its camera opens the page in the browser -->
+            <StackPanel x:Name="RemotePanel" Margin="0,12,0,0" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource Cap}" Text="REMOTE ON ANY PHONE" Margin="0,0,0,6"/>
+                <Border Background="White" Padding="5" HorizontalAlignment="Left">
+                    <Image x:Name="RemoteQr" Width="130" Height="130" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                </Border>
+                <TextBlock x:Name="RemoteText" TextWrapping="Wrap" Foreground="{DynamicResource FgDim}" Margin="0,6,0,0"
+                           Text="Point a phone's camera here: the remote opens in its browser, to play music here or on the phone itself. No app needed."/>
+            </StackPanel>
         </StackPanel>
+        </ScrollViewer>
 
         <DockPanel Grid.Column="1">
             <TextBlock x:Name="ListCap" DockPanel.Dock="Top" Style="{StaticResource Cap}" Margin="8,0,0,6" Text="PHONE SYNC LIST"/>

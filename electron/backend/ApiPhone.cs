@@ -23,15 +23,23 @@ public static partial class Api
     static object PhoneState()
     {
         var url = _syncEnabled && Sync.IsRunning ? PhonePairing.QrUrl(Sync.Port) : null;
+        var connected = _syncEnabled && Sync.IsRunning ? PhonePairing.Connected : new();
+        var ip = PhonePairing.BestAddress();
+        var remote = _syncEnabled && Sync.IsRunning && ip != null ? $"http://{ip}:{Sync.Port}/remote#code={Uri.EscapeDataString(S.SyncCode)}" : null;
         return new
         {
             enabled = _syncEnabled, running = Sync.IsRunning, error = Sync.LastError ?? "", code = S.SyncCode,
             addresses = SyncServer.LocalAddresses(), name = Environment.MachineName, port = Sync.Port,
             qr = url != null ? "data:image/png;base64," + Convert.ToBase64String(PhonePairing.QrPng(url)) : "",
             qrUrl = url != null ? url[..url.IndexOf('#')] : "",
+            // the devices using this computer now, and a QR code that opens the remote on any phone's camera
+            connected = connected.Select(c => new { name = c.Name, kind = c.Kind, doing = c.Doing }),
+            pictureKind = connected.FirstOrDefault()?.Kind ?? PhonePairing.Phones.OrderByDescending(p => p.LastSeen).FirstOrDefault()?.Kind ?? "phone",
+            remoteQr = remote != null ? "data:image/png;base64," + Convert.ToBase64String(PhonePairing.QrPng(remote, 6)) : "",
+            remoteUrl = remote != null ? remote[..remote.IndexOf('#')] : "",
             phones = PhonePairing.Phones.OrderByDescending(p => p.LastSeen).Select(p => new
             {
-                id = p.Id, name = p.Name,
+                id = p.Id, name = p.Name, kind = p.Kind,
                 when = p.LastSync > 0 ? $"last synced {Fmt.Ago(p.LastSync)}" + (p.LastSummary != "" ? $" ({p.LastSummary})" : "")
                      : $"paired {Fmt.Ago(p.Paired)}, last seen {Fmt.Ago(p.LastSeen)}"
             })
@@ -63,6 +71,7 @@ public static partial class Api
         PhonePairing.Activity += (phone, text) => Rpc.Emit("status", text.StartsWith("done", StringComparison.OrdinalIgnoreCase)
             ? $"{phone.Name} synced: {text[4..].Trim(' ', ':')}" : $"{phone.Name}: {text}");
         PhonePairing.Changed += () => Rpc.Emit("phone", PhoneState());
+        PhonePairing.ClientsChanged += () => Rpc.Emit("phone", PhoneState());
 
         Rpc.On("phone.state", _ => PhoneState());
         Rpc.On("phone.decide", p =>
