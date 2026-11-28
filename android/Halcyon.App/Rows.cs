@@ -181,8 +181,8 @@ public class RowAdapter : BaseAdapter
                 var word = convertView as TextView ?? Ui.Text(_c, "", 54, Th.Fg, Th.Light);
                 // Sized so the whole menu fills the screen: as tall as an even share of the height allows,
                 // but never so big that the longest word ("quickplay") runs off the side.
-                var share = (Th.ScreenH - Th.Dp(170)) / Math.Max(1, _rows.Count);
-                var size = Math.Min(share * 0.72f, (Th.ScreenW - Th.Dp(40)) / 4.75f);
+                var share = (Th.MenuH - Th.Dp(170)) / Math.Max(1, _rows.Count);
+                var size = Math.Min(share * 0.72f, (Th.MenuW - Th.Dp(40)) / 4.75f);
                 word.SetTextSize(Android.Util.ComplexUnitType.Px, size);
                 word.SetPadding(Th.Dp(20), 0, Th.Dp(12), (int)(size * 0.12f));
                 word.SetIncludeFontPadding(false);
@@ -233,7 +233,9 @@ public class Page : LinearLayout
     public readonly MainActivity A;
     readonly FlowLayout _actions, _chips;
     readonly ListView _list;
-    readonly GridView _grid;
+    readonly GridView _grid, _cols;
+    readonly RowAdapter _colsAdapter;
+    readonly View? _back;
     readonly TextView _empty, _subtitle;
     readonly TextView? _title;
     readonly RowAdapter _listAdapter, _gridAdapter;
@@ -259,7 +261,8 @@ public class Page : LinearLayout
         {
             _title = Ui.Text(a, title.ToLowerInvariant(), 30, Th.Fg, Th.Light);
             _title.SetPadding(0, 0, Th.Dp(16), Th.Dp(2));
-            var head = Ui.RowOf(a, Ui.Icon(a, IconKind.Back, Th.Fg, 22, a.Pop, 12), _title);
+            _back = Ui.Icon(a, IconKind.Back, Th.Fg, 22, a.Pop, 12);
+            var head = Ui.RowOf(a, _back, _title);
             head.SetPadding(Th.Dp(2), Th.Dp(2), 0, 0);
             AddView(head, Ui.Fill());
         }
@@ -315,12 +318,21 @@ public class Page : LinearLayout
         _grid.StretchMode = StretchMode.StretchColumnWidth;
         _grid.SetSelector(Android.Resource.Color.Transparent);
         _grid.SetPadding(Th.Dp(8), 0, Th.Dp(8), 0);
+        // on a wide screen, a plain list (artists, albums, songs) flows into side-by-side columns instead of one stretched one
+        _colsAdapter = new RowAdapter(a);
+        _cols = new GridView(a) { Adapter = _colsAdapter, Visibility = ViewStates.Gone };
+        _cols.SetNumColumns(-1);
+        _cols.SetColumnWidth(Th.Dp(380));
+        _cols.StretchMode = StretchMode.StretchColumnWidth;
+        _cols.SetSelector(Android.Resource.Color.Transparent);
+        _cols.SetPadding(Th.Dp(4), 0, Th.Dp(4), 0);
         _empty = Ui.Text(a, "", 15, Th.FgDim, null, 0);
         _empty.SetPadding(Th.Dp(24), Th.Dp(40), Th.Dp(24), 0);
         _empty.Gravity = GravityFlags.CenterHorizontal;
         _empty.Visibility = ViewStates.Gone;
         body.AddView(_list);
         body.AddView(_grid);
+        body.AddView(_cols);
         body.AddView(_empty);
         AddView(body, new LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
     }
@@ -408,6 +420,14 @@ public class Page : LinearLayout
     public Page List(Func<List<Row>> rows, string empty = "") => Show(() => new Content(rows(), 0, 1f, empty));
     public Page Grid(Func<List<Row>> rows, int tileDp, float ratio, string empty = "") => Show(() => new Content(rows(), tileDp, ratio, empty));
 
+    /// <summary>A section's first page beside the menu on a wide screen: there is nothing to go back to from it.</summary>
+    public void HideBack()
+    {
+        if (_back == null || _title == null) return;
+        _back.Visibility = ViewStates.Gone;
+        _title.SetPadding(Th.Dp(14), _title.PaddingTop, _title.PaddingRight, _title.PaddingBottom);
+    }
+
     /// <summary>Rebuilds the rows from the library.</summary>
     public void Reload()
     {
@@ -435,8 +455,11 @@ public class Page : LinearLayout
             }
         }
         var grid = c.GridDp > 0;
+        var cols = !grid && Th.Wide && c.Rows.Count >= 6 && c.Rows.All(r => r.Kind == RowKind.Item);
         _grid.Visibility = grid ? ViewStates.Visible : ViewStates.Gone;
-        _list.Visibility = grid ? ViewStates.Gone : ViewStates.Visible;
+        _cols.Visibility = cols ? ViewStates.Visible : ViewStates.Gone;
+        _list.Visibility = grid || cols ? ViewStates.Gone : ViewStates.Visible;
+        if (cols) _colsAdapter.Set(c.Rows);
         if (grid)
         {
             _grid.SetColumnWidth(Th.Dp(c.GridDp));
@@ -444,7 +467,7 @@ public class Page : LinearLayout
             _gridAdapter.TileWidthPx = Th.Dp(c.GridDp);
             _gridAdapter.Set(c.Rows);
         }
-        else _listAdapter.Set(c.Rows);
+        else if (!cols) _listAdapter.Set(c.Rows);
         _empty.Text = c.Empty;
         _empty.Visibility = c.Rows.Count == 0 && c.Empty != "" ? ViewStates.Visible : ViewStates.Gone;
     }
@@ -453,5 +476,6 @@ public class Page : LinearLayout
     public void Repaint()
     {
         _listAdapter.NotifyDataSetChanged();
+        _colsAdapter.NotifyDataSetChanged();
     }
 }

@@ -28,6 +28,9 @@ public class HalcyonApp : Application
         Engine = new ExoEngine(this);
         App.Init(FilesDir!.AbsolutePath, Engine, DefaultSettings);
         App.Resume();   // pick up where you left off: the queue, paused where it was
+        // and kept up to date as it goes, since Android may end Phoenix without warning (a new version installed, memory short)
+        App.Player.CurrentChanged += KeepQueue;
+        App.Player.StateChanged += () => { if (!App.Player.IsPlaying) KeepQueue(); };
         Engine.ApplyEqualizer();
         // the auto equalizer: songs are measured with the phone's own decoders, the first time they play if not before
         Halcyon.Services.AutoEq.Decode = AudioDecode.Mono;
@@ -35,6 +38,15 @@ public class HalcyonApp : Application
         Halcyon.Services.AutoEq.Measured += t => Main.Post(() => { if (App.Player.Current?.Track == t) Engine.ApplyEqualizer(); });
         Th.Apply(App.Settings.Theme, this);
         PlaybackService.Watch(this);
+    }
+
+    static long _keptAt;
+    static void KeepQueue()
+    {
+        if (App.Player.Current == null || App.Player.IsCued || System.Environment.TickCount64 - _keptAt < 1500) return;
+        _keptAt = System.Environment.TickCount64;
+        App.RememberQueue();
+        try { App.Settings.Save(); } catch { }
     }
 
     static Settings DefaultSettings()

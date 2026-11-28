@@ -73,7 +73,6 @@ public class NowPlayingView : LinearLayout
         _stage.AddView(_lyricsChip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Start));
         _stage.Click += (_, _) => { if (_landscape && P.Current?.IsVideo == true) { _chromeHidden = !_chromeHidden; ApplyChrome(); } };
         _stage.LayoutChange += (_, _) => FitVideo();
-        AddView(_stage, new LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
 
         _title = Ui.Text(a, "", 22, Th.Fg, Th.Light, 2);
         _sub = Ui.Text(a, "", 14, Th.FgDim);
@@ -86,7 +85,6 @@ public class NowPlayingView : LinearLayout
         infoRow.AddView(_dislike);
         infoRow.SetPadding(Th.Dp(18), Th.Dp(12), Th.Dp(6), 0);
         _info = infoRow;
-        AddView(_info, Ui.Fill());
 
         _pos = Ui.Text(a, "0:00", 12, Th.FgDim);
         _dur = Ui.Text(a, "", 12, Th.FgDim);
@@ -114,9 +112,48 @@ public class NowPlayingView : LinearLayout
             transport.AddView(v);
         transport.SetPadding(0, 0, 0, Th.Dp(10));
         _transport = Ui.Column(a, seekRow, transport);
-        AddView(_transport, Ui.Fill());
+
+        _body = new LinearLayout(a);
+        AddView(_body, new LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+        _landscape = a.Resources!.Configuration!.Orientation == Android.Content.Res.Orientation.Landscape;
+        Arrange();
 
         HalcyonApp.Engine.VideoSize += (_, _) => FitVideo();
+    }
+
+    readonly LinearLayout _body;
+    bool? _sideBySide;
+
+    /// <summary>
+    /// A tablet turned sideways: the picture (or visualizer, or lyrics) on the left, and the song's name, progress and
+    /// controls in a column on the right, instead of all stacked with black bars beside the picture. Videos keep the
+    /// stage across the whole width.
+    /// </summary>
+    void Arrange()
+    {
+        var side = _landscape && Th.IsWide(_a) && P.Current?.IsVideo != true;
+        if (_sideBySide == side) return;
+        _sideBySide = side;
+        foreach (var v in new View[] { _stage, _info, _transport }) (v.Parent as ViewGroup)?.RemoveView(v);
+        _body.RemoveAllViews();
+        if (side)
+        {
+            _body.Orientation = Orientation.Horizontal;
+            _body.AddView(_stage, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1.15f));
+            var column = new LinearLayout(_a) { Orientation = Orientation.Vertical };
+            column.SetGravity(GravityFlags.CenterVertical);
+            column.SetPadding(Th.Dp(12), 0, Th.Dp(12), 0);
+            column.AddView(_info, Ui.Fill());
+            column.AddView(_transport, Ui.Fill());
+            _body.AddView(column, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f));
+        }
+        else
+        {
+            _body.Orientation = Orientation.Vertical;
+            _body.AddView(_stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+            _body.AddView(_info, Ui.Fill());
+            _body.AddView(_transport, Ui.Fill());
+        }
     }
 
     void Rate(int value)
@@ -146,6 +183,7 @@ public class NowPlayingView : LinearLayout
     {
         _landscape = landscape;
         _chromeHidden = landscape;
+        Arrange();
         ApplyChrome();
     }
 
@@ -175,6 +213,7 @@ public class NowPlayingView : LinearLayout
         if (!IsOpen) return;
         var cur = P.Current;
         if (cur == null) { _a.HideNowPlaying(); return; }
+        Arrange();   // a video keeps the whole width; music sits beside its controls on a tablet turned sideways
         _title.Text = cur.Title;
         _sub.Text = Fmt.Join(cur.Subtitle, cur.Album, MoreScreens.ModeText);
         _bookmark.Visibility = cur.Book != null ? ViewStates.Visible : ViewStates.Gone;

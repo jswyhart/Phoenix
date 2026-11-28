@@ -20,6 +20,8 @@ public class MainActivity : Activity
     readonly List<Page> _stack = new();
     string _pivot = "";
     FrameLayout _content = null!;
+    /// <summary>On a wide screen: the column down the left that keeps the section menu beside the page.</summary>
+    FrameLayout? _rail;
     LinearLayout _mini = null!;
     View _topBar = null!;
     TextView _status = null!, _miniTitle = null!, _miniSub = null!;
@@ -58,7 +60,21 @@ public class MainActivity : Activity
         main.AddView(top, Ui.Fill());
 
         _content = new FrameLayout(this);
-        main.AddView(_content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+        if (Th.Wide)
+        {
+            // a tablet: the section menu stays down the left, sized to fit there, and the page fills the rest
+            var split = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            _rail = new FrameLayout(this);
+            var railW = Th.Dp(250);
+            split.AddView(_rail, new LinearLayout.LayoutParams(railW, ViewGroup.LayoutParams.MatchParent));
+            var line = new View(this);
+            line.SetBackgroundColor(Th.Line);
+            split.AddView(line, new LinearLayout.LayoutParams(Math.Max(1, Th.Dp(0.6f)), ViewGroup.LayoutParams.MatchParent));
+            split.AddView(_content, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1));
+            main.AddView(split, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+            SizeRail();
+        }
+        else main.AddView(_content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
         main.AddView(BuildMiniPlayer(), Ui.Fill());
         root.AddView(main);
 
@@ -249,9 +265,19 @@ public class MainActivity : Activity
         base.OnPause();
     }
 
+    /// <summary>The menu's words are sized to the rail: its width, and the window's height now.</summary>
+    void SizeRail()
+    {
+        Th.MenuW = Th.Dp(250);
+        Th.MenuH = Resources!.DisplayMetrics!.HeightPixels + Th.Dp(40);
+    }
+
     public override void OnConfigurationChanged(Android.Content.Res.Configuration newConfig)
     {
         base.OnConfigurationChanged(newConfig);
+        // turned between a tablet's two layouts (or a big phone unfolded): the screen is laid out again, in the same section
+        if (Th.IsWide(this) != (_rail != null)) { Intent!.PutExtra("pivot", _pivot); Recreate(); return; }
+        if (_rail != null && _stack.Count > 0) { SizeRail(); _stack[0].Reload(); }
         _now.SetLandscape(newConfig.Orientation == Android.Content.Res.Orientation.Landscape);
         // the phone switched between light and dark: a theme that follows it is redrawn
         if (App.Settings.Theme == "system" && Th.SystemIsDark(this) != Th.Dark) { Th.Apply("system", this); Recreate(); }
@@ -289,24 +315,31 @@ public class MainActivity : Activity
     {
         _stack.Clear();
         _content.RemoveAllViews();
+        _rail?.RemoveAllViews();
+        // beside the menu there is always a section on show: the one last visited, or quickplay
+        if (_rail != null && !Pivots.Contains(pivot)) pivot = Pivots.Contains(_pivot) ? _pivot : "quickplay";
         if (Pivots.Contains(pivot)) _pivot = pivot;
         _stack.Add(Home());
-        _content.AddView(_stack[0]);
+        if (_rail != null) _rail.AddView(_stack[0]); else _content.AddView(_stack[0]);
         _topBar.Visibility = ViewStates.Visible;
         if (Pivots.Contains(pivot)) Push(Root(pivot));
     }
 
+    /// <summary>How many pages stay put at the bottom of the stack: the menu, and beside it on a wide screen the section's first page.</summary>
+    int Base => _rail != null ? 2 : 1;
+
     public void Push(Page page)
     {
-        if (_stack.Count > 0) _stack[^1].Visibility = ViewStates.Gone;
+        if (_stack.Count > 0 && !(_rail != null && _stack.Count == 1)) _stack[^1].Visibility = ViewStates.Gone;
         _stack.Add(page);
         _content.AddView(page);
-        _topBar.Visibility = ViewStates.Gone;
+        if (_rail != null && _stack.Count == 2) page.HideBack();
+        if (_rail == null) _topBar.Visibility = ViewStates.Gone;
     }
 
     public void Pop()
     {
-        if (_stack.Count <= 1) return;
+        if (_stack.Count <= Base) return;
         var top = _stack[^1];
         _stack.RemoveAt(_stack.Count - 1);
         _content.RemoveView(top);
@@ -329,7 +362,7 @@ public class MainActivity : Activity
         if (_reader.IsOpen) _reader.Close();
         else if (_viewer.IsOpen) _viewer.Close();
         else if (_now.IsOpen) HideNowPlaying();
-        else if (_stack.Count > 1) Pop();
+        else if (_stack.Count > Base) Pop();
         else MoveTaskToBack(true);   // keep playing in the background
     }
 

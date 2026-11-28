@@ -16,6 +16,10 @@ public static class Th
     public static readonly Color Accent = Color.ParseColor("#E0447C");
     public static float Density = 1, Scale = 1;
     public static int ScreenW = 1080, ScreenH = 2400;   // portrait width and height in pixels
+    /// <summary>A tablet's window (or a big phone's, turned): the section menu stays down the left beside the page.</summary>
+    public static bool Wide;
+    /// <summary>The space the home menu's big words are sized to fill (the whole screen on a phone, the rail on a tablet).</summary>
+    public static int MenuW = 1080, MenuH = 2400;
 
     public static void Apply(string name, Context c)
     {
@@ -26,7 +30,11 @@ public static class Th
         var dm = c.Resources!.DisplayMetrics!;
         ScreenW = Math.Min(dm.WidthPixels, dm.HeightPixels);
         ScreenH = Math.Max(dm.WidthPixels, dm.HeightPixels);
-        var auto = Math.Clamp(ScreenW / dm.Density / 380f, 1f, 1.35f) * 1.08f;
+        // a tablet (its short side 600 dp or more) shows more, not the same things bigger
+        var tablet = ScreenW / dm.Density >= 600;
+        var auto = tablet ? 1.08f : Math.Clamp(ScreenW / dm.Density / 380f, 1f, 1.35f) * 1.08f;
+        Wide = IsWide(c);
+        MenuW = ScreenW; MenuH = ScreenH;
         Scale = Halcyon.Core.App.Settings.UiSize switch { 1 => 0.9f, 2 => 1f, 3 => 1.2f, 4 => 1.4f, _ => auto };
         Density = dm.Density * Scale;
         Bg = Color.ParseColor(Dark ? "#141414" : "#FFFFFF");
@@ -36,6 +44,13 @@ public static class Th
         FgFaint = Color.ParseColor(Dark ? "#6A6A6A" : "#A9A9A9");
         Line = Color.ParseColor(Dark ? "#2E2E2E" : "#E2E2E2");
         Selected = Color.ParseColor(Dark ? "#26FFFFFF" : "#1C000000");
+    }
+
+    /// <summary>Wide enough for the section menu beside the page, and tall enough for the menu to fit down the side.</summary>
+    public static bool IsWide(Context c)
+    {
+        var cfg = c.Resources!.Configuration!;
+        return cfg.ScreenWidthDp >= 720 && cfg.ScreenHeightDp >= 480;
     }
 
     public static bool SystemIsDark(Context c) =>

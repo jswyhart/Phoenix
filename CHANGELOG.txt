@@ -5,6 +5,23 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+Next version
+------------------
+
+New
+- Android tablets: the section menu stays down the left beside the page (sized to fit there), so
+  switching between music, videos, podcasts and the rest is one tap. Lists of artists, albums and
+  songs flow into side-by-side columns instead of one stretched column, and now playing, turned
+  sideways, shows the picture on the left with the song, progress and controls beside it. Turning
+  the tablet keeps the section on show.
+
+Changed
+- Android tablets: everything is drawn at a normal size; it was being enlarged as if the tablet
+  were a very big phone.
+- Android: the queue to pick up again is also kept as songs change and when playback pauses, not
+  only when Phoenix is left, since Android can end it without warning.
+
+
 1.0.8 — 2026-11-27
 ------------------
 
