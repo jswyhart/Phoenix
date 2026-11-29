@@ -45,6 +45,9 @@ public class PlaybackService : MediaBrowserService
         if (App.Player.Current == null) { _instance?.Shutdown(); return; }
         if (_instance != null && _running) { _instance.Refresh(); return; }
         if (_running) return;
+        // a queue picked up where you left off is only cued: it takes the phone's media controls (and the car's)
+        // once it actually plays, not when Phoenix starts or Android Auto connects to it
+        if (!App.Player.IsPlaying) return;
         _running = true;
         try { _app.StartForegroundService(new Intent(_app, typeof(PlaybackService))); }
         catch { _running = false; }   // not allowed right now (app in background): playback itself still works
@@ -79,7 +82,8 @@ public class PlaybackService : MediaBrowserService
         // before anything plays, the car can still start something: from its lists, or by voice
         _session.SetPlaybackState(new AMS.PlaybackState.Builder().SetActions(Actions)!
             .SetState(AMS.PlaybackStateCode.None, 0, 0f)!.Build());
-        Refresh();
+        // nothing more here: Android Auto (or Android's "resume" card) connecting to Phoenix creates this service,
+        // and that alone must not make Phoenix the active player. Playing starts it properly (OnStartCommand).
     }
 
     const long Actions = AMS.PlaybackState.ActionPlay | AMS.PlaybackState.ActionPause | AMS.PlaybackState.ActionPlayPause | AMS.PlaybackState.ActionSkipToNext
@@ -282,7 +286,7 @@ public class PlaybackService : MediaBrowserService
     {
         var p = App.Player;
         var cur = p.Current;
-        if (cur == null || _session == null) return;
+        if (cur == null || _session == null || !_running) return;   // only while started for playing (see Sync)
 
         if (_artFor != cur.ArtPath)
         {

@@ -5,8 +5,8 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
-Next version
-------------
+1.0.14 — 2026-11-29
+------------------
 
 Added
 - Settings → Logs, on Windows, Mac/Linux and Android: export the logs as a zip to send when
@@ -17,6 +17,13 @@ Added
   data folder and library size, and also the playback engine's log on Mac/Linux and Android's
   own log of Phoenix on Android. It doesn't hold passwords, sign-ins, settings or the library.
   Windows and Mac/Linux can also open the log directly.
+
+Fixed
+- Android: Phoenix still pulled the media controls away from other apps, such as Spotify, in
+  the car and on the phone. When Android Auto (or Android's "resume" card) merely connected to
+  Phoenix, Phoenix picked up its last queue and made itself the active player with that song,
+  though nothing was playing. Now a queue picked up where you left off stays quietly cued, and
+  Phoenix only takes the media controls once you actually play something in it.
 
 1.0.13 — 2026-11-28
 ------------------
