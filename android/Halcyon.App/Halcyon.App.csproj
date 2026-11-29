@@ -10,8 +10,8 @@
     <RootNamespace>Halcyon.Droid</RootNamespace>
     <AssemblyName>Halcyon.Droid</AssemblyName>
     <ApplicationId>com.halcyon.player</ApplicationId>
-    <ApplicationVersion>12</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0.11</ApplicationDisplayVersion>
+    <ApplicationVersion>13</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.12</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
   </PropertyGroup>
 

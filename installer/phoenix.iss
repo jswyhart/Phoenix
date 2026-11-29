@@ -1,6 +1,6 @@
 ; Phoenix for Windows: setup wizard. Built by build.py (which passes Arch, Version and SourceDir).
 #ifndef Version
-  #define Version "1.0.11"
+  #define Version "1.0.12"
 #endif
 #ifndef Arch
   #define Arch "x64"
