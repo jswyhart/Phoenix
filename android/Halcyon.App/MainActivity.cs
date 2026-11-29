@@ -29,6 +29,7 @@ public class MainActivity : Activity
     ImageView _miniArt = null!, _miniPlay = null!, _miniHeart = null!;
     ProgressBar _miniProgress = null!;
     NowPlayingView _now = null!;
+    RemoteView _remote = null!;
     PictureViewer _viewer = null!;
     BookReader _reader = null!;
     string _miniArtFor = "\0";
@@ -80,12 +81,19 @@ public class MainActivity : Activity
             main.AddView(split, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
             SizeRail();
         }
-        else main.AddView(_content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+        else
+        {
+            main.AddView(_content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+            SizeMenu();
+        }
         main.AddView(BuildMiniPlayer(), Ui.Fill());
         root.AddView(main);
 
         _now = new NowPlayingView(this);
         root.AddView(_now, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        // the remote for the PC: a screen of its own over everything, like now playing
+        _remote = new RemoteView(this);
+        root.AddView(_remote, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         _viewer = new PictureViewer(this);
         root.AddView(_viewer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         _reader = new BookReader(this);
@@ -259,17 +267,27 @@ public class MainActivity : Activity
         HalcyonApp.Main.Post(_tick);
         _ = SyncScreen.AutoSync(this);   // the phone keeps itself up to date with the PC
         _remoteIcon.Visibility = App.Sync.IsPaired ? ViewStates.Visible : ViewStates.Gone;
+        _remote.Resume();
     }
 
     protected override void OnPause()
     {
         _resumed = false;
+        _remote.Pause();
         HalcyonApp.Main.RemoveCallbacks(_tick);
         P.SaveEpisodePosition();
         App.RememberQueue();   // Android may close Phoenix while it's away: the queue is kept to pick up again
         _reader.Pause();
         try { App.Settings.Save(); } catch { }
         base.OnPause();
+    }
+
+    /// <summary>On a phone (or in a small window): the menu's words fill the window Phoenix is in now.</summary>
+    void SizeMenu()
+    {
+        var dm = Resources!.DisplayMetrics!;
+        Th.MenuW = Math.Min(dm.WidthPixels, Th.ScreenW);
+        Th.MenuH = Math.Max(dm.HeightPixels - Th.Dp(70), Th.Dp(420));   // room for the mini player under the menu
     }
 
     /// <summary>The menu's words are sized to the rail: its width, and the window's height now.</summary>
@@ -285,7 +303,9 @@ public class MainActivity : Activity
         // turned between a tablet's two layouts (or a big phone unfolded): the screen is laid out again, in the same section
         if (Th.IsWide(this) != (_rail != null)) { Intent!.PutExtra("pivot", _pivot); Recreate(); return; }
         if (_rail != null && _stack.Count > 0) { SizeRail(); _stack[0].Reload(); }
+        else if (_rail == null && _stack.Count > 0) { SizeMenu(); _stack[0].Reload(); }
         _now.SetLandscape(newConfig.Orientation == Android.Content.Res.Orientation.Landscape);
+        _remote.Arrange();
         // the phone switched between light and dark: a theme that follows it is redrawn
         if (App.Settings.Theme == "system" && Th.SystemIsDark(this) != Th.Dark) { Th.Apply("system", this); Recreate(); }
     }
@@ -368,6 +388,7 @@ public class MainActivity : Activity
     {
         if (_reader.IsOpen) _reader.Close();
         else if (_viewer.IsOpen) _viewer.Close();
+        else if (_remote.IsOpen) _remote.Close();
         else if (_now.IsOpen) HideNowPlaying();
         else if (_stack.Count > Base) Pop();
         else MoveTaskToBack(true);   // keep playing in the background
@@ -400,6 +421,14 @@ public class MainActivity : Activity
     }
 
     public void HideNowPlaying() => _now.Close();
+
+    /// <summary>The remote for the paired PC.</summary>
+    public void ShowRemote()
+    {
+        HideKeyboard();
+        if (_now.IsOpen) _now.Close();
+        _remote.Open();
+    }
 
     public void ShowReader(Book b) => _reader.Open(b);
 

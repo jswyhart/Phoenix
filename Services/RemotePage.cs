@@ -81,9 +81,9 @@ li.item .dur{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums
 #pair input{font:inherit;font-size:28px;letter-spacing:.2em;text-align:center;width:9em;background:#161616;color:var(--fg);border:1px solid var(--line);padding:10px;margin:14px 0}
 #pair button{border:1px solid var(--fg);border-radius:20px;padding:8px 26px}
 .empty{color:var(--faint);padding:24px 0;text-align:center}
-/* a phone turned sideways (or any short, wide window): one compact line on top, the cover on the left as tall as
+/* a phone or tablet turned sideways (any wide window): one compact line on top, the cover on the left as tall as
    the screen allows, and the song, its controls and the queue in a column beside it */
-@media (orientation:landscape) and (max-height:620px){
+@media (orientation:landscape) and (min-width:640px){
  body{max-width:1100px;padding-bottom:70px}
  header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:6px 0}
  .top{display:none}
@@ -91,7 +91,7 @@ li.item .dur{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums
  .where button{padding:6px}
  .tabs{margin:0;font-size:20px}
  .np{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
- #art{width:min(calc(100vh - 78px),46vw);margin-top:4px}
+ #art{width:min(calc(100vh - 78px),46vw,620px);margin-top:4px}
  .side{max-height:calc(100vh - 66px);overflow-y:auto;padding-right:4px}
  h1{margin-top:2px;font-size:24px}
  .b{width:46px;height:46px}.b.big{width:60px;height:60px}.b.big svg{width:28px;height:28px}

@@ -875,6 +875,18 @@ Section("the auto equalizer");
             using var got = await http.SendAsync(ask);
             Check(streamable.Count > 0 && first!.Source == "pc" && item!.Url.Contains("/sync/file/") && (int)got.StatusCode == 206 && got.Content.Headers.ContentLength == 500,
                 $"the PC's songs join the collection to stream, and play in pieces: {streamable.Count} songs, first “{first?.Title}”, {(int)got.StatusCode} {got.Content.Headers.ContentLength} bytes");
+            // the phone's remote: start songs on the PC, see what it plays, press its buttons
+            var pcSongs = (await App.Sync.FetchLibraryAsync()).Tracks.Take(3).ToList();
+            await App.Sync.RemoteAsync("playTracks", 0, pcSongs.Select(t => t.Id), 1);
+            await Task.Delay(400);
+            var playing = await App.Sync.RemoteStateAsync();
+            await App.Sync.RemoteAsync("toggle");
+            await Task.Delay(300);
+            var paused = await App.Sync.RemoteStateAsync();
+            await App.Sync.RemoteAsync("playNext", 0, new[] { pcSongs[0].Id });
+            var queued = await App.Sync.RemoteStateAsync();
+            Check(playing.Title == pcSongs[1].Title && playing.Playing && !paused.Playing && queued.QueueCount == 4 && playing.Pc != "",
+                $"the phone's remote starts songs on the PC, sees them, pauses them and puts one next: “{playing.Title}” playing {playing.Playing}, then {paused.Playing}, queue {queued.QueueCount}");
         }
         catch (Exception ex) { Check(false, "streaming from the PC: " + ex.Message); }
         (App.Settings.SyncHost, App.Settings.SyncCode) = (wasHost, wasCode);

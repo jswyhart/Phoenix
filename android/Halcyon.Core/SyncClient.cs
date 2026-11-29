@@ -12,6 +12,11 @@ public record PcTrack(long Id, string Title, string Artist, string AlbumArtist, 
     public string AlbumKey => SyncClient.AlbumKey(AlbumArtist, Album);
 }
 public record PcPlaylist(string Name, List<long> TrackIds);
+
+/// <summary>What Phoenix on the PC is playing, for the remote on this phone.</summary>
+public record RemoteState(string Pc, string Title, string Artist, string Album, bool Playing, double Position, double Duration, double Volume,
+    bool Shuffle, int Repeat, int Rating, bool CanRate, string Art, string Sleep, string Casting, List<RemoteQueueItem> Queue, int QueueCount);
+public record RemoteQueueItem(int Index, string Title, string Artist, bool Current);
 public record PcLibrary(string Name, List<PcTrack> Tracks, List<PcPlaylist> Playlists);
 
 /// <summary>What the phone keeps a copy of, and which files it has copied so far (stored as sync.json).</summary>
@@ -80,6 +85,34 @@ public class SyncClient
     /// code rides in the part after "#", which the page reads and which is never sent over the network as part of the address.
     /// </summary>
     public static string RemoteUrl => $"{Base}/remote#code={Uri.EscapeDataString(S.SyncCode)}";
+
+    // ---------- the remote: what the PC is playing, and its buttons ----------
+
+    /// <summary>What Phoenix on the PC is playing now (a quick question, asked about once a second while the remote is open).</summary>
+    public async Task<RemoteState> RemoteStateAsync()
+    {
+        using var res = await SendAsync(HttpMethod.Get, "/remote/state");
+        var j = J.Parse(await res.Content.ReadAsStringAsync());
+        static double D(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+        static bool B(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
+        return new RemoteState(j.S("pc"), j.S("title"), j.S("artist"), j.S("album"), B(j, "playing"), D(j, "position"), D(j, "duration"), D(j, "volume"),
+            B(j, "shuffle"), (int)D(j, "repeat"), (int)D(j, "rating"), B(j, "canRate"), j.S("art"), j.S("sleep"), j.S("casting"),
+            j.A("queue").Select(q => new RemoteQueueItem((int)D(q, "index"), q.S("title"), q.S("artist"), B(q, "current"))).ToList(), (int)D(j, "queueCount"));
+    }
+
+    /// <summary>A button pressed on the remote ("toggle", "next", "seek" 42…), or songs to play there ("playTracks", "playNext", "enqueue").</summary>
+    public async Task RemoteAsync(string cmd, double value = 0, IEnumerable<long>? ids = null, int start = 0, bool shuffle = false)
+    {
+        var body = JsonSerializer.Serialize(new { cmd, value, ids = ids?.ToList() ?? new List<long>(), start, shuffle });
+        using var _ = await SendAsync(HttpMethod.Post, "/remote/command", new StringContent(body, Encoding.UTF8, "application/json"));
+    }
+
+    /// <summary>The cover of what the PC is playing, or null when it has none.</summary>
+    public async Task<byte[]?> RemoteArtAsync()
+    {
+        try { using var res = await SendAsync(HttpMethod.Get, "/remote/art"); return await res.Content.ReadAsByteArrayAsync(); }
+        catch { return null; }
+    }
 
     // ---------- streaming: the PC's songs played over Wi-Fi without copying them ----------
 

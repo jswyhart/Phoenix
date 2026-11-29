@@ -5,6 +5,25 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+Next version
+------------------
+
+Changed
+- Android: the remote is a screen of the app itself, like now playing, in the app's own theme,
+  instead of a web page in a box. What the PC is playing with its cover, the seek bar and
+  buttons, volume, like, a sleep timer, and the PC's queue (tap a song to play it there).
+  Buttons show their effect at once. "Choose music on the pc" opens the PC's whole collection on
+  the app's own pages (albums, artists, playlists, songs, with a filter): tap to play it on the
+  PC, or hold for play next / add to the queue. On a tablet turned sideways the cover is on the
+  left with everything else beside it. It stops asking the PC while Phoenix is in the background.
+- The remote page in a browser uses its side-by-side layout on any wide screen turned sideways,
+  tablets included.
+
+Fixed
+- Android: in a floating window (on a tablet) the home menu's words are sized to the window, not
+  the whole screen.
+
+
 1.0.11 — 2026-11-28
 ------------------
 
