@@ -20,6 +20,15 @@ public interface IMediaEngine
     event Action<string>? Failed;
 }
 
+/// <summary>
+/// An engine that can pause or resume by itself: another app taking the sound, headphones unplugged.
+/// It reports the change so the player (and the phone's media controls) stop saying it is still playing.
+/// </summary>
+public interface IPausingEngine
+{
+    event Action<bool>? PlayingChanged;
+}
+
 /// <summary>An engine that can play faster or slower (podcasts and audiobooks).</summary>
 public interface ISpeedEngine
 {
@@ -67,6 +76,14 @@ public class Player
         Repeat = App.Settings.Repeat;
         _vol = App.Settings.Volume;
         _me.Volume = (float)_vol;
+        if (_me is IPausingEngine pausing)
+            pausing.PlayingChanged += playing =>
+            {
+                if (_onCast || Current == null || IsPlaying == playing) return;
+                IsPlaying = playing;
+                if (!playing) SaveEpisodePosition();
+                StateChanged?.Invoke();
+            };
         _me.Opened += () =>
         {
             _failStreak = 0;

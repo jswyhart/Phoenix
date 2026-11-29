@@ -8,7 +8,7 @@ using AFx = Android.Media.Audiofx;
 namespace Halcyon.Droid;
 
 /// <summary>ExoPlayer (Media3) behind the shared play queue: local files, direct server files, HLS and progressive streams.</summary>
-public class ExoEngine : Java.Lang.Object, IMediaEngine, ISpeedEngine, IPlayerListener
+public class ExoEngine : Java.Lang.Object, IMediaEngine, ISpeedEngine, IPausingEngine, IPlayerListener
 {
     const int StateReady = 3, StateEnded = 4;
     readonly IExoPlayer _player;
@@ -17,6 +17,7 @@ public class ExoEngine : Java.Lang.Object, IMediaEngine, ISpeedEngine, IPlayerLi
     public event Action? Opened;
     public event Action? Ended;
     public event Action<string>? Failed;
+    public event Action<bool>? PlayingChanged;
     /// <summary>Raised when the picture size of the current video becomes known (width, height).</summary>
     public event Action<int, int>? VideoSize;
     public int VideoWidth { get; private set; }
@@ -146,6 +147,13 @@ public class ExoEngine : Java.Lang.Object, IMediaEngine, ISpeedEngine, IPlayerLi
     {
         if (playbackState == StateReady && !_opened) { _opened = true; Opened?.Invoke(); }
         else if (playbackState == StateEnded) Ended?.Invoke();
+    }
+
+    // why ExoPlayer changed "play when ready": 2 another app took the sound for good, 3 headphones unplugged,
+    // 4 a remote device, 6 held off too long; 1 is us asking, 5 the end of a song
+    public void OnPlayWhenReadyChanged(bool playWhenReady, int reason)
+    {
+        if (reason is 2 or 3 or 4 or 6) PlayingChanged?.Invoke(playWhenReady);
     }
 
     public void OnPlayerError(PlaybackException? error) => Failed?.Invoke(error?.ErrorCodeName ?? error?.Message ?? "playback error");

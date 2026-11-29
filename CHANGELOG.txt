@@ -5,6 +5,26 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+Next version
+------------
+
+Changed
+- Android Auto opens on quickplay, as the app does: shuffle liked songs, then your pins, new
+  albums, history and liked songs under their own headings. Playlists, artists and albums are
+  the other tabs.
+
+Fixed
+- Android: Phoenix kept the phone's media buttons after another app started playing. When
+  another app took the sound (or headphones were unplugged), Phoenix paused but still told
+  Android it was playing, so the play/pause buttons on the lock screen, headphones and in the
+  car kept going to Phoenix and seemed stuck. It now says it is paused, and the buttons go to
+  the app that's playing.
+- Android: after being paused for 10 minutes, or stopped, Phoenix lets go of the media controls
+  and its notification goes away. Before, a stopped Phoenix could stay behind (more so with
+  Android Auto connected) and keep answering the media buttons. Playing again in Phoenix takes
+  them back.
+
+
 1.0.12 — 2026-11-28
 ------------------
 

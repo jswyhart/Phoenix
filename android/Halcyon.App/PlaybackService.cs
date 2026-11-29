@@ -50,6 +50,18 @@ public class PlaybackService : MediaBrowserService
         catch { _running = false; }   // not allowed right now (app in background): playback itself still works
     }
 
+    /// <summary>
+    /// Paused for this long, Phoenix lets go of the phone's media controls: the notification goes and the play button on
+    /// headphones, the lock screen or the car goes back to the other apps. Playing again from Phoenix takes them back.
+    /// </summary>
+    const int LetGoAfterMs = 10 * 60 * 1000;
+    readonly Handler _idle = new(Looper.MainLooper!);
+    void LetGoLater()
+    {
+        _idle.RemoveCallbacksAndMessages(null);
+        if (!App.Player.IsPlaying) _idle.PostDelayed(() => { if (!App.Player.IsPlaying) Shutdown(); }, LetGoAfterMs);
+    }
+
     public override void OnCreate()
     {
         base.OnCreate();
@@ -62,8 +74,8 @@ public class PlaybackService : MediaBrowserService
         _session = new AMS.MediaSession(this, "Halcyon");
         _session.SetCallback(new SessionCallback());
         _session.SetSessionActivity(PendingIntent.GetActivity(this, 0, new Intent(this, typeof(MainActivity)).PutExtra("nowplaying", true), PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent));
-        _session.Active = true;
         SessionToken = _session.SessionToken;   // what Android Auto connects to
+        // active (getting the headset and lock-screen buttons) only once there is something to play, see Refresh
         // before anything plays, the car can still start something: from its lists, or by voice
         _session.SetPlaybackState(new AMS.PlaybackState.Builder().SetActions(Actions)!
             .SetState(AMS.PlaybackStateCode.None, 0, 0f)!.Build());
@@ -95,8 +107,8 @@ public class PlaybackService : MediaBrowserService
         new(new AM.MediaDescription.Builder().SetMediaId($"play{Sep}{context}{Sep}{t.Id}")!.SetTitle(t.Title)!
             .SetSubtitle(string.Join("  ·  ", new[] { t.Artist, t.Album }.Where(x => x != "")))!.Build()!, AM.Browse.MediaItemFlags.Playable);
 
-    static AM.Browse.MediaBrowser.MediaItem ShuffleAll(string context, int count) =>
-        new(new AM.MediaDescription.Builder().SetMediaId($"shuffle{Sep}{context}")!.SetTitle("Shuffle all")!.SetSubtitle(Fmt.Plural(count, "song"))!.Build()!, AM.Browse.MediaItemFlags.Playable);
+    static AM.Browse.MediaBrowser.MediaItem ShuffleAll(string context, int count, string title = "Shuffle all") =>
+        new(new AM.MediaDescription.Builder().SetMediaId($"shuffle{Sep}{context}")!.SetTitle(title)!.SetSubtitle(Fmt.Plural(count, "song"))!.Build()!, AM.Browse.MediaItemFlags.Playable);
 
     /// <summary>What a list in the car shows: the top level, then playlists, artists, albums and songs.</summary>
     static List<AM.Browse.MediaBrowser.MediaItem> Children(string parentId)
@@ -107,11 +119,14 @@ public class PlaybackService : MediaBrowserService
         switch (parts[0])
         {
             case Root:
-                list.Add(Folder("liked", "Liked songs"));
+                // the car shows these as tabs, the first one open: quickplay, as in the app
+                list.Add(Folder("quickplay", "Quickplay"));
                 list.Add(Folder("playlists", "Playlists"));
                 list.Add(Folder("artists", "Artists"));
                 list.Add(Folder("albums", "Albums"));
-                list.Add(Folder("recent", "Recently added"));
+                break;
+            case "quickplay":
+                list.AddRange(Quickplay());
                 break;
             case "liked":
                 var liked = SongsOf("liked");
@@ -147,6 +162,44 @@ public class PlaybackService : MediaBrowserService
         return list;
     }
 
+    /// <summary>A heading the car shows above a run of items in a list.</summary>
+    static AM.Browse.MediaBrowser.MediaItem Grouped(AM.Browse.MediaBrowser.MediaItem item, string group)
+    {
+        var d = item.Description!;
+        var extras = new Bundle();
+        extras.PutString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT", group);
+        var b = new AM.MediaDescription.Builder().SetMediaId(d.MediaId)!.SetTitle(d.Title)!.SetSubtitle(d.Subtitle)!.SetExtras(extras)!;
+        return new(b.Build()!, item.Flags);
+    }
+
+    /// <summary>The car's quickplay: the same as the app's (pins, new, history, liked), with liked songs to shuffle first.</summary>
+    static List<AM.Browse.MediaBrowser.MediaItem> Quickplay()
+    {
+        var lib = App.Lib;
+        var list = new List<AM.Browse.MediaBrowser.MediaItem>();
+        var liked = SongsOf("liked");
+        if (liked.Count > 1) list.Add(ShuffleAll("liked", liked.Count, "Shuffle liked songs"));
+        foreach (var pin in lib.Pins)
+        {
+            AM.Browse.MediaBrowser.MediaItem? item = pin.Kind switch
+            {
+                "album" when lib.Albums.FirstOrDefault(a => a.Key == pin.Key) is { } a => Folder($"album{Sep}{a.Key}", a.Title, a.Artist),
+                "artist" => Folder($"artist{Sep}{pin.Key}", pin.Title, "artist"),
+                "playlist" when lib.Playlists.Any(p => p.Id.ToString() == pin.Key) => Folder($"playlist{Sep}{pin.Key}", pin.Title, "playlist"),
+                "radio" when lib.Stations.FirstOrDefault(st => st.Url == pin.Key) is { } st => new(new AM.MediaDescription.Builder()
+                    .SetMediaId($"radio{Sep}{st.Url}")!.SetTitle(st.Name)!.SetSubtitle("radio")!.Build()!, AM.Browse.MediaItemFlags.Playable),
+                _ => null
+            };
+            if (item != null) list.Add(Grouped(item, "Pins"));
+        }
+        foreach (var a in lib.Albums.OrderByDescending(a => a.DateAdded).Take(12)) list.Add(Grouped(Folder($"album{Sep}{a.Key}", a.Title, a.Artist), "New"));
+        var history = lib.Tracks.Where(t => t.LastPlayed > 0).OrderByDescending(t => t.LastPlayed).Select(t => t.AlbumKey).Distinct().Take(12)
+            .Select(k => lib.Albums.FirstOrDefault(a => a.Key == k)).Where(a => a != null);
+        foreach (var a in history) list.Add(Grouped(Folder($"album{Sep}{a!.Key}", a.Title, a.Artist), "History"));
+        foreach (var t in lib.Liked().Take(30)) list.Add(Grouped(Song("likednew", t), "Liked"));
+        return list;
+    }
+
     /// <summary>The songs a list in the car stands for, in its order.</summary>
     static List<Track> SongsOf(string context)
     {
@@ -154,6 +207,7 @@ public class PlaybackService : MediaBrowserService
         var parts = context.Split(Sep);
         return parts[0] switch
         {
+            "likednew" => lib.Liked(),   // most recently liked first, as quickplay shows them
             "liked" => lib.Tracks.Where(t => t.Rating > 0).OrderBy(t => t.Artist, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Album).ThenBy(t => t.TrackNo).ToList(),
             "album" when parts.Length > 1 => lib.Albums.FirstOrDefault(a => a.Key == parts[1])?.Tracks.ToList() ?? new(),
             "playlist" when parts.Length > 1 && long.TryParse(parts[1], out var id) => lib.Playlists.FirstOrDefault(p => p.Id == id) is { } p ? lib.TracksOf(p) : new(),
@@ -166,7 +220,12 @@ public class PlaybackService : MediaBrowserService
     static void PlayFromId(string mediaId)
     {
         var parts = mediaId.Split(Sep);
-        if (parts[0] == "shuffle" && parts.Length > 1)
+        if (parts[0] == "radio" && parts.Length > 1)
+        {
+            var url = string.Join(Sep, parts.Skip(1));
+            if (App.Lib.Stations.FirstOrDefault(st => st.Url == url) is { } station) App.Player.PlayStation(station);
+        }
+        else if (parts[0] == "shuffle" && parts.Length > 1)
         {
             var context = string.Join(Sep, parts.Skip(1));
             var songs = SongsOf(context).OrderBy(_ => Random.Shared.Next()).ToList();
@@ -244,6 +303,8 @@ public class PlaybackService : MediaBrowserService
             .PutLong(AM.MediaMetadata.MetadataKeyDuration, p.DurationMs > 0 ? p.DurationMs : -1)!;
         if (_art != null) meta.PutBitmap(AM.MediaMetadata.MetadataKeyAlbumArt, _art);
         _session.SetMetadata(meta.Build());
+        _session.Active = true;
+        LetGoLater();
 
         _session.SetPlaybackState(new AMS.PlaybackState.Builder()
             .SetActions(Actions)!
@@ -281,10 +342,20 @@ public class PlaybackService : MediaBrowserService
     Notification.Action NoteAction(int icon, string title, PendingIntent intent) =>
         new Notification.Action.Builder(Android.Graphics.Drawables.Icon.CreateWithResource(this, icon), title, intent).Build()!;
 
+    /// <summary>
+    /// Stopped (or paused a long time): give the media controls back. The service may live on while Android Auto is
+    /// connected to it, so it stays the one that playing again comes back to.
+    /// </summary>
     void Shutdown()
     {
         _running = false;
-        _instance = null;
+        _idle.RemoveCallbacksAndMessages(null);
+        if (_session != null)
+        {
+            _session.SetPlaybackState(new AMS.PlaybackState.Builder().SetActions(Actions)!
+                .SetState(AMS.PlaybackStateCode.Stopped, 0, 0f)!.Build());
+            _session.Active = false;
+        }
         try { StopForeground(StopForegroundFlags.Remove); } catch { }
         StopSelf();
     }
@@ -292,6 +363,7 @@ public class PlaybackService : MediaBrowserService
     public override void OnDestroy()
     {
         _running = false;
+        _idle.RemoveCallbacksAndMessages(null);
         if (_instance == this) _instance = null;
         if (_session != null) { _session.Active = false; _session.Release(); _session = null; }
         base.OnDestroy();
@@ -307,7 +379,7 @@ public class PlaybackService : MediaBrowserService
 
     class SessionCallback : AMS.MediaSession.Callback
     {
-        public override void OnPlay() { if (!App.Player.IsPlaying) App.Player.Toggle(); }
+        public override void OnPlay() { if (!App.Player.IsPlaying && App.Player.Current != null) App.Player.Toggle(); }
         public override void OnPause() { if (App.Player.IsPlaying) App.Player.Toggle(); }
         public override void OnSkipToNext() => App.Player.Next();
         public override void OnSkipToPrevious() => App.Player.Previous();
