@@ -12,7 +12,7 @@ namespace Halcyon.Services;
 public static class Storage
 {
     // everything Phoenix itself puts in its data folder; only these are ever copied or cleaned up
-    static readonly string[] Files = { "settings.json", "error.log" };
+    static readonly string[] Files = { "settings.json", "error.log", "phoenix.log", "phoenix.old.log" };
     static readonly string[] Folders = { "art", "imgcache", "podcasts", "podcast-cache", "lyrics", "translation" };
     static readonly string[] Regrown = { "webview", "backdrops" };   // the ebook reader's browser cache: rebuilt when needed, not worth moving
 

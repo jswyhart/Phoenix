@@ -442,6 +442,16 @@
                     <TextBlock x:Name="RevertStatus" Style="{StaticResource Status}"/>
                 </StackPanel>
 
+                <StackPanel x:Name="PanelLogs" Visibility="Collapsed">
+                    <TextBlock Text="logs" Style="{StaticResource Head}"/>
+                    <TextBlock Style="{StaticResource Note}" Text="Phoenix keeps a short log of what happened: when it started, songs that wouldn't play, updates, and errors. If something goes wrong, export the logs and send the zip along with what you saw. It holds the log, the version of Phoenix and Windows, where the data folder is and how big the library is. It doesn't hold passwords, sign-ins, your settings or your library itself."/>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Style="{StaticResource PillBtn}" Content="EXPORT LOGS…" Margin="0,0,10,8" Click="ExportLogs_Click"/>
+                        <Button Style="{StaticResource PillBtn}" Content="OPEN THE LOG" Margin="0,0,10,8" Click="OpenLogs_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="LogsStatus" Style="{StaticResource Status}"/>
+                </StackPanel>
+
                 <StackPanel x:Name="PanelWeb" Visibility="Collapsed">
                     <TextBlock Text="streaming services" Style="{StaticResource Head}"/>
                     <TextBlock Style="{StaticResource Note}" Text="Phoenix can show a streaming service's own web player in its window. Choose where each one goes with “show in”: a collection tab of its own, under any part of your collection (music services start on a tab of their own, video services under videos), or in a tab you made yourself (below). You sign in on the service's own page; Phoenix does not see your password. Their music and videos stay in their players: they are not added to your library, playlists or search, and the equalizer and visualizer do not apply. While a service is playing, the player bar's controls work it, showing only the controls that service supports."/>

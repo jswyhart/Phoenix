@@ -420,6 +420,23 @@ public static partial class Api
 
     static void RegisterBackup()
     {
+        // the logs, for troubleshooting: a zip of them saved where you choose, or the log itself opened
+        Rpc.On("logs.name", _ => AppLog.SuggestedName);
+        Rpc.On("logs.write", p =>
+        {
+            var file = p.Str("file");
+            if (!Path.IsPathRooted(file)) throw new InvalidOperationException("Choose where to save the logs.");
+            var about = AppLog.About(Program.AppName, Updates.CurrentText,
+                ("Data folder", AppPaths.DataDir),
+                ("Library", $"{App.Lib.Tracks.Count:N0} songs, {App.Lib.Albums.Count:N0} albums, {App.Lib.Videos.Count:N0} videos"));
+            using (var to = File.Create(file)) AppLog.Export(to, about, new[] { Path.Combine(AppPaths.DataDir, "vlc.log") });
+            return $"saved to {file}";
+        });
+        Rpc.On("logs.file", _ =>
+        {
+            if (!File.Exists(AppLog.FilePath)) AppLog.Info("log opened");
+            return AppLog.FilePath;
+        });
         Rpc.On("backup.name", _ => Backup.SuggestedName);
         Rpc.On("backup.write", p =>
         {

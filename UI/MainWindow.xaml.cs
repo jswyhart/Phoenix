@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         P.CurrentChanged += OnCurrentChanged;
         P.StateChanged += RefreshTransport;
         P.Error += SetStatus;
+        P.Error += m => AppLog.Warn($"playback: {m}" + (P.Current is { } c ? $" · {c.Title}" : ""));
         QueueList.ItemsSource = P.Queue;
         Volume.Value = App.Settings.Volume;
 

@@ -21,6 +21,7 @@
     <Compile Include="..\..\Services\AutoEq.cs" Link="AutoEq.cs" />
     <Compile Include="..\..\Services\AutoEqAi.cs" Link="AutoEqAi.cs" />
     <Compile Include="..\..\Services\HeadphoneEq.cs" Link="HeadphoneEq.cs" />
+    <Compile Include="..\..\Services\AppLog.cs" Link="AppLog.cs" />
   </ItemGroup>
 
 </Project>

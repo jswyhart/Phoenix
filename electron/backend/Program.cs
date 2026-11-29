@@ -149,8 +149,11 @@ static class Program
 
     public static void LogError(string what, Exception ex)
     {
-        try { File.AppendAllText(Path.Combine(DataDir == "" ? Path.GetTempPath() : DataDir, "error.log"), $"{DateTime.Now:u} {what}\n{ex}\n\n"); } catch { }
+        if (AppLog.Folder == "") AppLog.Folder = DataDir == "" ? Path.GetTempPath() : DataDir;
+        AppLog.Error(what, ex);
     }
+
+    public static string AppName => IsMac ? "Phoenix for Mac" : "Phoenix for Linux";
 
     static int Main(string[] args)
     {
@@ -179,6 +182,7 @@ static class Program
         App.Secrets = new Secrets(DataDir);
         App.DeviceName = IsMac ? "Mac" : "PC";
         AppPaths.DataDir = DataDir;
+        AppLog.Start(DataDir, AppName, Updates.CurrentText);
         try { Engine = new VlcEngine(); }
         catch (Exception ex)
         {

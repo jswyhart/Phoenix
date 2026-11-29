@@ -5,6 +5,19 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+Next version
+------------
+
+Added
+- Settings → Logs, on Windows, Mac/Linux and Android: export the logs as a zip to send when
+  something goes wrong. Phoenix now keeps a short log, phoenix.log in its data folder. It notes
+  when Phoenix starts (version and system), songs that wouldn't play, updates and update
+  failures, and errors. It stays under about a megabyte, and the one before is kept as
+  phoenix.old.log. The zip holds both logs, the older error.log, a note of the version, system,
+  data folder and library size, and also the playback engine's log on Mac/Linux and Android's
+  own log of Phoenix on Android. It doesn't hold passwords, sign-ins, settings or the library.
+  Windows and Mac/Linux can also open the log directly.
+
 1.0.13 — 2026-11-28
 ------------------
 

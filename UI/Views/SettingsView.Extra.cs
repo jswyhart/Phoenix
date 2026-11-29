@@ -1,3 +1,4 @@
+using System.IO;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -228,6 +229,37 @@ public partial class SettingsView
         catch (Exception ex) { BackupStatus.Text = "couldn't make the backup: " + ex.Message; }
     }
 
+    // ---------- logs ----------
+
+    /// <summary>What about.txt says about this PC and library, besides the version and system.</summary>
+    static string LogAbout() => AppLog.About("Phoenix for Windows", Updater.CurrentText,
+        ("Kind", Updater.IsInstalled ? "installed" : "portable"),
+        ("Data folder", AppPaths.DataDir),
+        ("Library", $"{App.Lib.Tracks.Count:N0} songs, {App.Lib.Albums.Count:N0} albums, {App.Lib.Videos.Count:N0} videos"));
+
+    void ExportLogs_Click(object sender, RoutedEventArgs e)
+    {
+        var pick = new Microsoft.Win32.SaveFileDialog { Title = "Save Phoenix's logs", FileName = AppLog.SuggestedName, Filter = "Zip file (*.zip)|*.zip", DefaultExt = ".zip" };
+        if (pick.ShowDialog(App.Win) != true) return;
+        try
+        {
+            using (var to = File.Create(pick.FileName)) AppLog.Export(to, LogAbout());
+            LogsStatus.Text = $"saved to {pick.FileName}";
+            try { Process.Start("explorer.exe", $"/select,\"{pick.FileName}\""); } catch { }
+        }
+        catch (Exception ex) { LogsStatus.Text = "couldn't save the logs: " + ex.Message; }
+    }
+
+    void OpenLogs_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!File.Exists(AppLog.FilePath)) AppLog.Info("log opened");
+            Process.Start(new ProcessStartInfo(AppLog.FilePath) { UseShellExecute = true });
+        }
+        catch (Exception ex) { LogsStatus.Text = "couldn't open the log: " + ex.Message; }
+    }
+
     void Restore_Click(object sender, RoutedEventArgs e)
     {
         var pick = new Microsoft.Win32.OpenFileDialog { Title = "Restore Phoenix from a backup", Filter = $"Phoenix backup (*{Backup.Extension})|*{Backup.Extension}|All files|*.*" };
@@ -315,7 +347,7 @@ public partial class SettingsView
             S.UpdateChecked = Fmt.Now;
             ShowUpdate(release, checkedNow: true);
         }
-        catch (Exception ex) { UpdateStatus.Text = "couldn't check: " + ex.Message; }
+        catch (Exception ex) { UpdateStatus.Text = "couldn't check: " + ex.Message; AppLog.Warn("looking for updates failed: " + ex.Message); }
         finally { UpdateCheckBtn.IsEnabled = true; }
     }
 
@@ -334,7 +366,7 @@ public partial class SettingsView
             UpdateStatus.Text = Updater.IsInstalled ? "installing… Phoenix starts again when it's done" : "putting it in place…";
             Updater.Install(file);
         }
-        catch (Exception ex) { UpdateStatus.Text = "couldn't update: " + ex.Message; UpdateInstallBtn.IsEnabled = true; }
+        catch (Exception ex) { UpdateStatus.Text = "couldn't update: " + ex.Message; UpdateInstallBtn.IsEnabled = true; AppLog.Error("updating failed", ex); }
     }
 
     void UpdatePage_Click(object sender, RoutedEventArgs e)

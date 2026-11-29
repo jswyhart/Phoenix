@@ -177,10 +177,11 @@ public static class Updater
         if (Waiting is not { } w || !File.Exists(w.File)) return;
         try
         {
+            AppLog.Info($"installing Phoenix {w.Version} on the way out");
             if (IsZip(w.File)) SwapIn(w.File, AppContext.BaseDirectory);
             else RunSilently(w.File, relaunch: false);
         }
-        catch { }
+        catch (Exception ex) { AppLog.Error($"installing Phoenix {w.Version} failed", ex); }
         Waiting = null;
     }
 
@@ -304,6 +305,7 @@ public static class Updater
     /// </summary>
     public static void Install(string file)
     {
+        AppLog.Info($"installing the update {Path.GetFileName(file)}");
         App.Settings.Save();
         if (IsZip(file))
         {
@@ -336,6 +338,6 @@ public static class Updater
             Waiting = (release.VersionText, file);
             App.Win.SetStatus($"Phoenix {release.VersionText} will be installed when you close Phoenix");
         }
-        catch { /* offline, or GitHub is busy: tomorrow */ }
+        catch (Exception ex) { AppLog.Warn("the daily look for updates failed: " + ex.Message); /* offline, or GitHub is busy: tomorrow */ }
     }
 }

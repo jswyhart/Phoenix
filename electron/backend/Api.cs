@@ -25,6 +25,7 @@ public static partial class Api
         P.StateChanged += () => Rpc.Emit("player", PlayerState());
         P.QueueChanged += () => Rpc.Emit("queue", QueueState());
         P.Error += s => Rpc.Emit("status", s);
+        P.Error += s => AppLog.Warn($"playback: {s}" + (P.Current is { } c ? $" · {c.Title}" : ""));
         Lib.Changed += () => Rpc.Emit("lib", Counts());
         Lib.RatingsChanged += () => { Rpc.Emit("ratings"); Rpc.Emit("player", PlayerState()); };
         App.Status += s => Rpc.Emit("status", s);

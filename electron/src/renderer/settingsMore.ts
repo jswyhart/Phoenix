@@ -301,3 +301,23 @@ export function updatesPanel() {
     buttons(revertBtn), revertStatus);
   return { el, shown: async () => paint(await call<UpdateState>("updates.state")), state: () => U };
 }
+
+// ---------- logs: what happened, to send when something goes wrong ----------
+
+export function logsPanel() {
+  const logsStatus = status();
+  const el = h("div", h("div.h2", "logs"),
+    note("Phoenix keeps a short log of what happened: when it started, songs that wouldn't play, updates, and errors. If something goes wrong, export the logs and send the zip along with what you saw. It holds the log, the version of Phoenix and your system, where the data folder is and how big the library is. It doesn't hold passwords, sign-ins, your settings or your library itself."),
+    buttons(
+      pill("EXPORT LOGS…", async () => {
+        const file = await host.saveFile("Save Phoenix's logs", await call<string>("logs.name"), [{ name: "Zip file", extensions: ["zip"] }]);
+        if (!file) return;
+        try { logsStatus.textContent = await call<string>("logs.write", { file }); void host.reveal(file); } catch (e: any) { logsStatus.textContent = "couldn't save the logs: " + (e.message ?? e); }
+      }),
+      pill("OPEN THE LOG", async () => {
+        const r = await host.openPath(await call<string>("logs.file"));
+        logsStatus.textContent = r ? "couldn't open the log: " + r : "";
+      })),
+    logsStatus);
+  return { el, shown: () => { logsStatus.textContent = ""; } };
+}

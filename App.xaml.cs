@@ -47,10 +47,11 @@ public partial class App : Application
         Directory.CreateDirectory(AppPaths.DataDir);
         Directory.CreateDirectory(AppPaths.ArtDir);
         Directory.CreateDirectory(AppPaths.ImgCacheDir);
+        AppLog.Start(AppPaths.DataDir, "Phoenix for Windows", Updater.CurrentText + (Updater.IsInstalled ? " (installed)" : " (portable)"));
 
         DispatcherUnhandledException += (_, a) =>
         {
-            try { File.AppendAllText(Path.Combine(AppPaths.DataDir, "error.log"), $"{DateTime.Now:u} {a.Exception}\n\n"); } catch { }
+            AppLog.Error("unexpected error", a.Exception);
             a.Handled = true;
             if (SmokeMode) { Shutdown(2); return; }
             UI.MessageBox.Show(a.Exception.Message, "Phoenix", MessageBoxButton.OK, MessageBoxImage.Warning);

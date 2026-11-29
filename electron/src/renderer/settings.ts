@@ -4,7 +4,7 @@ import { call, host, on, SettingsState } from "./api";
 import { debounce, Page, shell } from "./shell";
 import { computer, kindIcon, PhoneState } from "./phone";
 import { confirm, h, pill, tabs, VList } from "./ui";
-import { listeningPanel, storagePanel, tabsSection, updatesPanel, visualizerSection } from "./settingsMore";
+import { listeningPanel, logsPanel, storagePanel, tabsSection, updatesPanel, visualizerSection } from "./settingsMore";
 import { customTabsSection, streamingPanel } from "./settingsWeb";
 import { metadataPanel } from "./settingsMeta";
 import { backgroundSection, loadDisplay, lyricsSection, photosSection, quickplaySection, translationSection, traySection } from "./settingsDisplay";
@@ -53,7 +53,7 @@ export interface SettingsPage extends Page {
 }
 
 const GROUPS: Record<string, string[]> = {
-  software: ["Collection", "Metadata", "Playback", "Listening", "Podcasts", "Translation", "Display", "Storage", "Updates"], phone: ["Sync options"], servers: ["Jellyfin", "Plex", "Streaming"],
+  software: ["Collection", "Metadata", "Playback", "Listening", "Podcasts", "Translation", "Display", "Storage", "Updates", "Logs"], phone: ["Sync options"], servers: ["Jellyfin", "Plex", "Streaming"],
 };
 
 export function settingsPage(): SettingsPage {
@@ -241,12 +241,12 @@ export function settingsPage(): SettingsPage {
   };
 
   // ---- the panels ----
-  const listening = listeningPanel(), storage = storagePanel(), updates = updatesPanel(), tabsBox = tabsSection(), viz = visualizerSection();
+  const listening = listeningPanel(), storage = storagePanel(), updates = updatesPanel(), logs = logsPanel(), tabsBox = tabsSection(), viz = visualizerSection();
   const streaming = streamingPanel(), ownTabs = customTabsSection(), meta = metadataPanel();
   const trayBox = traySection();
   const quick = quickplaySection(), photos = photosSection(), lyrics = lyricsSection(), translate = translationSection(), playback = playbackPanel(), podcasts = podcastsPanel(), theme = themeSection(), background = backgroundSection();
   const display = { shown: async () => { await loadDisplay(); trayBox.shown(); quick.shown(); photos.shown(); lyrics.shown(); background.shown(); } };
-  const extra: Record<string, { shown: () => void | Promise<void> }[]> = { Listening: [listening], Storage: [storage], Updates: [updates], Display: [theme, tabsBox, display, viz], Streaming: [streaming, ownTabs], Metadata: [meta], Translation: [display, translate], Playback: [playback], Podcasts: [podcasts] };
+  const extra: Record<string, { shown: () => void | Promise<void> }[]> = { Listening: [listening], Storage: [storage], Updates: [updates], Logs: [logs], Display: [theme, tabsBox, display, viz], Streaming: [streaming, ownTabs], Metadata: [meta], Translation: [display, translate], Playback: [playback], Podcasts: [podcasts] };
   const panels: Record<string, HTMLElement> = {
     Collection: h("div", h("div.h2", "collection"),
       note("Phoenix watches these folders, and any servers you connect, for music, videos, pictures and books. Everything is checked for changes each time Phoenix starts. Files stay where they are."),
@@ -263,6 +263,7 @@ export function settingsPage(): SettingsPage {
     Listening: listening.el,
     Storage: storage.el,
     Updates: updates.el,
+    Logs: logs.el,
     "Sync options": h("div", h("div.h2", "sync options"),
       note(`The companion app on your Android phone copies music, likes and playlists from this ${computer} while both are on the same Wi-Fi network, and keeps them up to date by itself whenever Phoenix is opened on the phone.`),
       h("label.check", { style: { margin: "8px 0 4px 0" } }, syncEnabled, `Let my phone sync with this ${computer}`),

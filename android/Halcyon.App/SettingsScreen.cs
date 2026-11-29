@@ -25,7 +25,8 @@ public static class SettingsScreen
             ("lyrics", "Lyrics", "looking lyrics up on LRCLIB"),
             ("display", "Display", "theme, size, visualizer, and which sections are shown"),
             ("storage", "Storage", "back up and restore"),
-            ("updates", "Updates", "look for a newer Phoenix")
+            ("updates", "Updates", "look for a newer Phoenix"),
+            ("logs", "Logs", "export what happened, to send when something goes wrong")
         },
         ["pc"] = new[] { ("sync", "Sync options", "copy music from Phoenix on your PC, and use this phone as its remote") },
         ["servers"] = new[] { ("jellyfin", "Jellyfin", "a Jellyfin server's music, videos and books"), ("plex", "Plex", "a Plex Media Server's music and videos") }
@@ -471,6 +472,14 @@ public static class SettingsScreen
                 rows.Add(new Row { Title = "sign in with plex…", Sub = "approve Phoenix in your browser", Click = () => _ = PlexSignIn() });
                 rows.Add(new Row { Title = "connect with address and token…", Click = PlexManual });
             }
+            }
+
+            if (category == "logs")
+            {
+                rows.Add(Row.Note("Phoenix keeps a short log of what happened: when it started, songs that wouldn't play, updates, and errors. " +
+                                  "If something goes wrong, export the logs and send the zip along with what you saw. It holds the log, Android's own log of Phoenix, " +
+                                  "the version of Phoenix and Android, the phone's model and how big the library is. It doesn't hold passwords, sign-ins, your settings or your library itself."));
+                rows.Add(new Row { Title = "export logs…", Sub = "save them as a zip, then send it however you like", Click = a.StartLogExport });
             }
 
             if (category == "updates")

@@ -309,6 +309,22 @@ public static partial class Smoke
             size > 1000 && manifest is { App: "Phoenix" } && manifest.Songs == lib.Tracks.Count && manifest.Covers && stagedOk && Backup.Read(Path.Combine(work, "not-a-backup" + Backup.Extension)) == null,
             $"{size / 1024} KB, {manifest?.Songs} songs");
 
+        // ---------- logs ----------
+        {
+            AppLog.Warn("playback: smoke test song wouldn't play");
+            using var zipped = new MemoryStream();
+            AppLog.Export(zipped, AppLog.About("Phoenix for Windows", Updater.CurrentText, ("Library", $"{lib.Tracks.Count} songs")));
+            zipped.Position = 0;
+            using var zip = new System.IO.Compression.ZipArchive(zipped);
+            string Entry(string name) { var e = zip.GetEntry(name); if (e == null) return ""; using var r = new StreamReader(e.Open()); return r.ReadToEnd(); }
+            var log = Entry("phoenix.log");
+            var about = Entry("about.txt");
+            Check("exported logs hold the log (the start, a song that wouldn't play) and a note of the version, system and library",
+                log.Contains("Phoenix for Windows") && log.Contains("started") && log.Contains("smoke test song wouldn't play")
+                && about.Contains(Updater.CurrentText) && about.Contains("System:") && about.Contains($"{lib.Tracks.Count} songs") && zip.GetEntry("settings.json") == null,
+                $"{zip.Entries.Count} files: {string.Join(", ", zip.Entries.Select(e => e.Name))}");
+        }
+
         // ---------- updates ----------
         var release = Updater.Parse(JsonDocument.Parse($$"""
             {"tag_name":"v9.4.1","name":"Phoenix 9.4.1","body":"Notes","html_url":"https://github.com/{{Updater.Repo}}/releases/tag/v9.4.1","draft":false,
@@ -595,6 +611,9 @@ public static partial class Smoke
             && ((CheckBox)settings.FindName("UpdatesOn")).IsChecked == true && ((CheckBox)settings.FindName("AutoUpdateOn")).IsChecked == false && ((CheckBox)settings.FindName("KeepPreviousOn")).IsChecked == true
             && settings.FindName("RevertBtn") is Button);
         await Shot("37-settings-updates");
+        settings.ShowCategory("software", "Logs");
+        await Task.Delay(200);
+        Check("settings: Logs offers exporting the logs", Shown("PanelLogs") && settings.FindName("LogsStatus") is TextBlock);
         {
             // with a new version found, all four buttons show: on a narrow window they wrap onto another line instead of running off the edge
             var names = new[] { "UpdateCheckBtn", "UpdateInstallBtn", "UpdatePageBtn", "UpdateSkipBtn" };

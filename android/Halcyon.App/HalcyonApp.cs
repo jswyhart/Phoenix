@@ -16,10 +16,14 @@ public class HalcyonApp : Application
 
     public HalcyonApp(IntPtr handle, JniHandleOwnership transfer) : base(handle, transfer) { }
 
+    /// <summary>This Phoenix's version, as the phone's settings show it.</summary>
+    public static string AppVersion { get; private set; } = "1.0.0";
+
     public override void OnCreate()
     {
         base.OnCreate();
         App.Secrets = new KeystoreSecrets();
+        try { AppVersion = PackageManager!.GetPackageInfo(PackageName!, 0)!.VersionName ?? AppVersion; } catch { }
         App.DeviceName = $"{Build.Manufacturer} {Build.Model}";
         App.Ui = RunOnMain;
         App.ArtInvalidate = Art.Invalidate;
@@ -30,6 +34,8 @@ public class HalcyonApp : Application
         var dm = Resources!.DisplayMetrics!;
         App.DeviceKind = Math.Min(dm.WidthPixels, dm.HeightPixels) / dm.Density >= 600 ? "tablet" : "phone";
         App.DeviceName = SyncScreen.PhoneName;
+        Halcyon.Services.AppLog.Start(FilesDir!.AbsolutePath, "Phoenix for Android", $"{AppVersion} · {Build.Manufacturer} {Build.Model}, Android {Build.VERSION.Release}");
+        AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => Halcyon.Services.AppLog.Error("Phoenix stopped with an error", e.Exception);
         App.Init(FilesDir!.AbsolutePath, Engine, DefaultSettings);
         // a theme never chosen by hand follows the phone (it used to start out light)
         if (!App.Settings.ThemePicked && App.Settings.Theme == "light") { App.Settings.Theme = "system"; App.Settings.Save(); }

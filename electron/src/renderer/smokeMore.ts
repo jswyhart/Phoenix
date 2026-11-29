@@ -221,6 +221,12 @@ export async function runExtras(check: Check, shot: Shot, settle: Settle, until:
   check(host.platform === "win" ? "a development copy says it can't replace itself" : "this copy knows where it is installed",
     host.platform === "win" ? !!u && !u.canInstall : !!u, u ? `${u.canInstall} ${u.installFolder}` : "");
   await shot("27-settings-updates");
+  settings.showCategory("software", "Logs");
+  await settle(300);
+  const logsZip = host.smoke + (host.platform === "win" ? "\\" : "/") + "logs.zip";
+  const savedLogs = await call<string>("logs.write", { file: logsZip });
+  const logFile = await call<string>("logs.file");
+  check("settings: logs offers exporting them, and they're saved as a zip", text("#root").includes("EXPORT LOGS") && savedLogs.startsWith("saved to") && /phoenix\.log$/.test(logFile), `${savedLogs}; ${logFile}`);
   settings.showCategory("software");
 
   await runStreaming(check, shot, settle, until);

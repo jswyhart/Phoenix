@@ -135,6 +135,31 @@ m2 = App.Lib.Videos.First(v => v.SourceId == "m2");
 Check(m2 is { Collection: "Box", Title: "Movie II", Edited: true }, "video edit survives a sync");
 Check(App.Lib.Videos.All(v => v.SourceId != "e2"), "item removed on the server is removed here");
 
+Section("logs: kept small, exported as a zip");
+{
+    var logDir = Path.Combine(root, "logs");
+    Directory.CreateDirectory(logDir);
+    Halcyon.Services.AppLog.Start(logDir, "Phoenix test", "9.9.9");
+    Halcyon.Services.AppLog.Warn("playback: a song that wouldn't play");
+    var big = new string('x', 600_000);
+    Halcyon.Services.AppLog.Info(big);
+    Halcyon.Services.AppLog.Info(big);   // past a megabyte: this one starts a new file
+    Halcyon.Services.AppLog.Error("something broke", new InvalidOperationException("the test error"));
+    var current = File.ReadAllText(Halcyon.Services.AppLog.FilePath);
+    var older = File.ReadAllText(Halcyon.Services.AppLog.OldPath);
+    Check(new FileInfo(Halcyon.Services.AppLog.FilePath).Length < 1_000_000 && older.Contains("Phoenix test 9.9.9 started") && older.Contains("wouldn't play") && current.Contains("the test error"),
+        $"the log moves to phoenix.old.log past a megabyte: now {new FileInfo(Halcyon.Services.AppLog.FilePath).Length / 1024} KB, before {older.Length / 1024} KB");
+    using var zipped = new MemoryStream();
+    Halcyon.Services.AppLog.Export(zipped, Halcyon.Services.AppLog.About("Phoenix test", "9.9.9", ("Library", "12 songs")), texts: new[] { ("android.log", "system log here") });
+    zipped.Position = 0;
+    using var zip = new System.IO.Compression.ZipArchive(zipped);
+    var names = zip.Entries.Select(e => e.Name).OrderBy(n => n).ToList();
+    string Entry(string n) { using var r = new StreamReader(zip.GetEntry(n)!.Open()); return r.ReadToEnd(); }
+    Check(names.SequenceEqual(new[] { "about.txt", "android.log", "phoenix.log", "phoenix.old.log" }) && Entry("about.txt").Contains("Phoenix test 9.9.9") && Entry("about.txt").Contains("12 songs") && Entry("phoenix.log").Contains("logs exported"),
+        "the export holds about.txt, both logs and the extra text: " + string.Join(", ", names));
+    Halcyon.Services.AppLog.Folder = "";
+}
+
 Section("catalog: videos");
 Check(Catalog.VideoTabs().SequenceEqual(new[] { "movies", "shows", "collections", "folders", "all" }), "video tabs: " + string.Join(",", Catalog.VideoTabs()));
 var shows = Catalog.VideoGroups("shows");

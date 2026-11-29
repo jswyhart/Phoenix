@@ -15,7 +15,7 @@ public class MainActivity : Activity
 {
     /// <summary>The home menu: quickplay, the collection sections that are switched on, then settings.</summary>
     static List<string> Pivots => new[] { "quickplay" }.Concat(Settings.Tabs.Where(App.Settings.TabOn)).Append("settings").ToList();
-    const int ReqMedia = 1, ReqAudio = 2, ReqBackup = 11, ReqRestore = 12;
+    const int ReqMedia = 1, ReqAudio = 2, ReqBackup = 11, ReqRestore = 12, ReqLogs = 13;
 
     readonly List<Page> _stack = new();
     string _pivot = "";
@@ -150,7 +150,7 @@ public class MainActivity : Activity
                              (release.FileUrl != "" ? "Open the download? Android then asks whether to install it." : "It has no Android file attached; open its page?"),
                 "Open", () => StartActivity(new Intent(Intent.ActionView, Android.Net.Uri.Parse(where))));
         }
-        catch (Exception ex) { App.SetStatus(""); if (byHand) Ui.Alert(this, "Couldn't check for updates.\n\n" + ex.Message); }
+        catch (Exception ex) { App.SetStatus(""); Halcyon.Services.AppLog.Warn("looking for updates failed: " + ex.Message); if (byHand) Ui.Alert(this, "Couldn't check for updates.\n\n" + ex.Message); }
     }
 
     // ---------- backup and restore (Android's own file picker says where) ----------
@@ -162,6 +162,43 @@ public class MainActivity : Activity
         i.SetType("application/octet-stream");
         i.PutExtra(Intent.ExtraTitle, Halcyon.Services.Backup.SuggestedName);
         try { StartActivityForResult(i, ReqBackup); } catch (Exception ex) { Ui.Alert(this, ex.Message); }
+    }
+
+    /// <summary>Saves the logs as a zip where you choose (Android's own file picker), to send when something goes wrong.</summary>
+    public void StartLogExport()
+    {
+        var i = new Intent(Intent.ActionCreateDocument);
+        i.AddCategory(Intent.CategoryOpenable);
+        i.SetType("application/zip");
+        i.PutExtra(Intent.ExtraTitle, Halcyon.Services.AppLog.SuggestedName);
+        try { StartActivityForResult(i, ReqLogs); } catch (Exception ex) { Ui.Alert(this, ex.Message); }
+    }
+
+    /// <summary>Android's own log of what Phoenix printed (ExoPlayer's errors land there), most recent last.</summary>
+    static string SystemLog()
+    {
+        try
+        {
+            var proc = Java.Lang.Runtime.GetRuntime()!.Exec(new[] { "logcat", "-d", "-v", "time", "-t", "3000", "--pid", Android.OS.Process.MyPid().ToString() })!;
+            using var r = new StreamReader(proc.InputStream!);
+            return r.ReadToEnd();
+        }
+        catch (Exception ex) { return "Android's log couldn't be read: " + ex.Message; }
+    }
+
+    void WriteLogs(Android.Net.Uri uri)
+    {
+        var lib = App.Lib;
+        var about = Halcyon.Services.AppLog.About("Phoenix for Android", VersionName,
+            ("Device", $"{Build.Manufacturer} {Build.Model} ({App.DeviceKind}), Android {Build.VERSION.Release} (API {(int)Build.VERSION.SdkInt})"),
+            ("Library", $"{lib.Tracks.Count:N0} songs, {lib.Albums.Count:N0} albums, {lib.Videos.Count:N0} videos"),
+            ("Paired with a PC", App.Sync.IsPaired ? "yes" : "no"));
+        using var to = ContentResolver!.OpenOutputStream(uri) ?? throw new Exception("That place can't be written to.");
+        using var memory = new MemoryStream();
+        Halcyon.Services.AppLog.Export(memory, about, texts: new[] { ("android.log", SystemLog()) });
+        memory.Position = 0;
+        memory.CopyTo(to);
+        Ui.Toast(this, $"Logs saved ({Math.Max(1, memory.Length / 1024)} KB).");
     }
 
     public void StartRestore()
@@ -178,7 +215,8 @@ public class MainActivity : Activity
         if (resultCode != Result.Ok || data?.Data is not { } uri) return;
         try
         {
-            if (requestCode == ReqBackup)
+            if (requestCode == ReqLogs) WriteLogs(uri);
+            else if (requestCode == ReqBackup)
             {
                 using var to = ContentResolver!.OpenOutputStream(uri) ?? throw new Exception("That place can't be written to.");
                 using var memory = new MemoryStream();
@@ -528,7 +566,12 @@ public class MainActivity : Activity
         }, 150);
     }
 
-    void OnPlayerError(string message) { if (message != "") Ui.Toast(this, message); }
+    void OnPlayerError(string message)
+    {
+        if (message == "") return;
+        Ui.Toast(this, message);
+        Halcyon.Services.AppLog.Warn($"playback: {message}" + (P.Current is { } c ? $" · {c.Title}" : ""));
+    }
 
     // a message about something done fades after ten seconds; one about work still going on ("sync: copying…") stays
     void OnStatus(string text) => HalcyonApp.Main.Post(() =>
