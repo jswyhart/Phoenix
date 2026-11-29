@@ -162,7 +162,7 @@ public static class Menus
         if (album != null) m.Items.Add(Item("Find album info…", () => new DiscogsDialog(album).ShowDialog()));
         if (album != null) m.Items.Add(Item("Mixview", () => MixviewPage.Open(album, album.Artist)));
         if (tracks.Count == 1 && tracks[0].IsLocal && Metadata.CanIdentify) m.Items.Add(Item("Identify by sound…", () => Identify(tracks[0])));
-        if (App.Settings.ConverterTab && tracks.Any(t => t.IsLocal))
+        if (App.Settings.ConverterTab && ConvertView.Any(tracks))
             m.Items.Add(Item(tracks.Count == 1 ? "Convert…" : $"Convert {tracks.Count} songs…", () => ConvertView.Send(tracks)));
         if (tracks.Count == 1 && tracks[0].IsLocal)
             m.Items.Add(Item("Show in File Explorer", () => Process.Start("explorer.exe", $"/select,\"{tracks[0].SourceId}\"")));
@@ -185,6 +185,7 @@ public static class Menus
         m.Items.Add(InfoSource(a));
         m.Items.Add(Item("Edit album info…", () => new EditInfoDialog(a.Tracks, true).ShowDialog()));
         m.Items.Add(FileTags("Edit file tags…", () => new TagEditorWindow(a.Tracks).ShowDialog()));
+        if (App.Settings.ConverterTab && ConvertView.Any(a.Tracks)) m.Items.Add(Item("Convert album…", () => ConvertView.Send(a.Tracks)));
         m.Items.Add(SearchTags("Edit search tags (#) for all songs…", () => new EditTagsDialog(Library.SongTag, a.Tracks.Select(t => t.Id), $"“{a.Title}” ({a.Tracks.Count} songs)").ShowDialog()));
         return m;
     }
@@ -203,6 +204,7 @@ public static class Menus
         m.Items.Add(Item("Mixview", () => MixviewPage.Open(null, artist)));
         m.Items.Add(new Separator());
         m.Items.Add(FileTags("Edit file tags…", () => new TagEditorWindow(tracks).ShowDialog(), tracks.Count > 0));
+        if (App.Settings.ConverterTab && ConvertView.Any(tracks)) m.Items.Add(Item($"Convert all by {artist}…", () => ConvertView.Send(tracks)));
         return m;
     }
 }

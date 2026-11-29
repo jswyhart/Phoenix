@@ -23,6 +23,7 @@ public class ConvertView : UserControl
         public double Progress;
         internal TextBlock? Shown;
         internal Button? Reveal;
+        internal System.Windows.Shapes.Rectangle? Bar;
     }
 
     static Settings S => App.Settings;
@@ -40,10 +41,10 @@ public class ConvertView : UserControl
 
     public ConvertView()
     {
-        var head = new StackPanel { Margin = new Thickness(22, 8, 0, 0) };
-        head.Children.Add(Make.Styled("converter", "ZuneHead"));
+        // no heading of its own: the tab above already says "converter"
+        var head = new StackPanel { Margin = new Thickness(22, 14, 0, 0) };
         head.Children.Add(Make.Text("Makes copies of songs, or of the sound of videos, in another format. The originals stay as they are, and the copies keep their tags and cover. " +
-                                    "Add files with the buttons, by dragging them here (from File Explorer or from your collection), or with Convert… on a song's menu.", 13, "FgDim", new Thickness(0, 0, 28, 12), wrap: true));
+                                    "Add files with the buttons, by dragging them here (from File Explorer or from your collection), or with Convert… on a song, album or artist's menu.", 13, "FgDim", new Thickness(0, 0, 28, 12), wrap: true));
 
         var add = Make.Row(
             Make.Button("ADD FILES…", "PillBtn", PickFiles, "Songs or videos to convert", new Thickness(0)),
@@ -97,7 +98,24 @@ public class ConvertView : UserControl
 
     static void Keep() { if (!App.SmokeMode) S.Save(); }
 
-    void ShowFolder() => _folder.Text = S.ConvertFolder == "" ? "next to each original" : S.ConvertFolder;
+    void ShowFolder()
+    {
+        _folder.Text = S.ConvertFolder == "" ? "next to each original" : ShortPath(S.ConvertFolder);
+        _folder.ToolTip = S.ConvertFolder == "" ? null : S.ConvertFolder;
+    }
+
+    /// <summary>A long folder shortened in the middle: the drive and the last two folders ("D:\…\Music\Converted").</summary>
+    public static string ShortPath(string path, int max = 60)
+    {
+        if (path.Length <= max) return path;
+        var parts = path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (parts.Length <= 3) return path;
+        var sep = Path.DirectorySeparatorChar;
+        return parts[0] + sep + "…" + sep + parts[^2] + sep + parts[^1];
+    }
+
+    /// <summary>Songs (from a song, album or artist's menu) that can be converted: the ones stored on this PC.</summary>
+    public static bool Any(IEnumerable<Track> tracks) => tracks.Any(t => t.IsLocal);
 
     static IEnumerable<string> Files(IEnumerable<Track> tracks) => tracks.Where(t => t.IsLocal && File.Exists(t.SourceId)).Select(t => t.SourceId);
 
@@ -234,7 +252,7 @@ public class ConvertView : UserControl
 
     static string Describe(Job j) => j.State switch
     {
-        "converting" => $"converting… {j.Progress * 100:0}%",
+        "converting" => "converting…",
         "done" => "done → " + Path.GetFileName(j.Target),
         "failed" => "couldn't convert: " + j.Message,
         "stopped" => "stopped",
@@ -247,6 +265,11 @@ public class ConvertView : UserControl
         j.Shown.Text = Describe(j);
         j.Shown.SetResourceReference(TextBlock.ForegroundProperty, j.State is "failed" ? "Accent" : j.State is "converting" or "done" ? "Fg" : "FgDim");
         if (j.Reveal != null) j.Reveal.Visibility = j.State == "done" ? Visibility.Visible : Visibility.Collapsed;
+        if (j.Bar != null)
+        {
+            ((FrameworkElement)j.Bar.Parent).Visibility = j.State == "converting" ? Visibility.Visible : Visibility.Collapsed;
+            j.Bar.Width = 120 * Math.Clamp(j.Progress, 0, 1);
+        }
     }
 
     void Paint()
@@ -262,17 +285,25 @@ public class ConvertView : UserControl
         foreach (var job in _jobs)
         {
             var j = job;
-            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-            j.Reveal = Make.Button("show", "TextBtn", () => { if (File.Exists(j.Target)) Process.Start("explorer.exe", $"/select,\"{j.Target}\""); }, "Show the copy in File Explorer", new Thickness(14, 0, 0, 0));
-            DockPanel.SetDock(j.Reveal, Dock.Right);
-            row.Children.Add(j.Reveal);
-            j.Shown = Make.Text("", 13, "FgDim", new Thickness(16, 0, 0, 0));
-            j.Shown.Width = 300;
-            DockPanel.SetDock(j.Shown, Dock.Right);
-            row.Children.Add(j.Shown);
+            // the file's name, then how it's going: a bar while it converts, and "show" beside the finished copy
+            var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 520 });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var name = Make.Text(Path.GetFileName(j.Source), 14);
             name.ToolTip = j.Source;
+            name.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(name);
+            var track = new Grid { Width = 120, Height = 4, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+            track.SetResourceReference(Panel.BackgroundProperty, "BgAlt");
+            j.Bar = Make.Bar(0, 4);
+            track.Children.Add(j.Bar);
+            j.Shown = Make.Text("", 13, "FgDim", new Thickness(16, 0, 0, 0));
+            j.Shown.VerticalAlignment = VerticalAlignment.Center;
+            j.Reveal = Make.Button("show", "TextBtn", () => { if (File.Exists(j.Target)) Process.Start("explorer.exe", $"/select,\"{j.Target}\""); }, "Show the copy in File Explorer", new Thickness(12, 0, 0, 0));
+            var status = Make.Row(track, j.Shown, j.Reveal);
+            Grid.SetColumn(status, 1);
+            row.Children.Add(status);
             _list.Children.Add(row);
             ShowJob(j);
         }

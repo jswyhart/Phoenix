@@ -198,6 +198,16 @@
                     <TextBlock Style="{StaticResource Label}" Text="COLLECTION TABS" Margin="0,22,0,3"/>
                     <TextBlock Style="{StaticResource Note}" Text="Choose which tabs your collection shows. A tab that is off is only hidden: nothing in it is removed, and it comes back as it was."/>
                     <WrapPanel x:Name="TabChecks"/>
+                    <TextBlock Style="{StaticResource Label}" Text="WHEN THE TABS DON'T FIT ACROSS THE WINDOW" Margin="0,14,0,3"/>
+                    <WrapPanel>
+                        <RadioButton x:Name="OverflowScroll" Content="they scroll sideways (the mouse wheel moves them)" GroupName="tabOverflow" Tag="scroll" Click="Overflow_Click" Foreground="{DynamicResource Fg}" Margin="0,4,26,4"/>
+                        <RadioButton x:Name="OverflowMore" Content="the rest go under “more…”" GroupName="tabOverflow" Tag="more" Click="Overflow_Click" Foreground="{DynamicResource Fg}" Margin="0,4,26,4"/>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource Label}" Text="LAYOUT" Margin="0,22,0,3"/>
+                    <TextBlock Style="{StaticResource Note}" Text="How Phoenix's window is laid out. Tablet and phone work like Phoenix on an Android tablet or phone, and suit a narrow window or a touch screen."/>
+                    <RadioButton x:Name="LayoutDesktop" Content="Desktop: the sections across the top" GroupName="layout" Tag="desktop" Click="Layout_Click" Foreground="{DynamicResource Fg}" Margin="0,4,0,0"/>
+                    <RadioButton x:Name="LayoutTablet" Content="Tablet: a menu of the sections down the left, the page beside it" GroupName="layout" Tag="tablet" Click="Layout_Click" Foreground="{DynamicResource Fg}" Margin="0,6,0,0"/>
+                    <RadioButton x:Name="LayoutPhone" Content="Phone: a menu of big words, one section at a time (back returns to the menu)" GroupName="layout" Tag="phone" Click="Layout_Click" Foreground="{DynamicResource Fg}" Margin="0,6,0,0"/>
                     <TextBlock Style="{StaticResource Label}" Text="WHEN THE WINDOW IS CLOSED" Margin="0,22,0,3"/>
                     <CheckBox x:Name="RunInTrayBox" Content="Keep Phoenix running in the notification area" Margin="0,4,0,0" Click="RunInTray_Click"/>
                     <TextBlock Style="{StaticResource Note}" Margin="24,2,0,0" Text="On: closing the window hides it and the music carries on. Phoenix's icon by the clock brings it back; right-click the icon to play, pause, skip or quit. Off: closing the window quits Phoenix."/>

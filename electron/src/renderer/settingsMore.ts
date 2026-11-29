@@ -111,9 +111,25 @@ export function listeningPanel() {
 
 // ---------- collection tabs (under display) ----------
 
+const radio = (group: string, value: string, text: string, change: (value: string) => void | Promise<void>) => {
+  const box = h("input", { type: "radio", name: group, value });
+  box.onchange = () => { if (box.checked) void change(value); };
+  const el = h("label.check", { style: { margin: "4px 22px 0 0" } }, box, text);
+  el.dataset.value = value;
+  return { el, box };
+};
+
 export function tabsSection() {
   const boxes = h("div", { style: { display: "flex", flexWrap: "wrap", columnGap: "22px", rowGap: "6px", marginTop: "6px" } });
+  const setLayout = async (what: { layout?: string; overflow?: string }) => { shell.tabs = await call<TabsState>("tabs.layout", what); };
+  const overflow = [radio("tabOverflow", "scroll", "they scroll sideways (the mouse wheel moves them)", v => setLayout({ overflow: v })),
+    radio("tabOverflow", "more", "the rest go under “more…”", v => setLayout({ overflow: v }))];
+  const layouts = [radio("layout", "desktop", "Desktop: the sections across the top", v => setLayout({ layout: v })),
+    radio("layout", "tablet", "Tablet: a menu of the sections down the left, the page beside it", v => setLayout({ layout: v })),
+    radio("layout", "phone", "Phone: a menu of big words, one section at a time (back returns to the menu)", v => setLayout({ layout: v }))];
   const paint = (t: TabsState) => {
+    for (const r of overflow) r.box.checked = r.box.value === (t.overflow === "more" ? "more" : "scroll");
+    for (const r of layouts) r.box.checked = r.box.value === (t.layout === "tablet" || t.layout === "phone" ? t.layout : "desktop");
     boxes.replaceChildren(...t.tabs.map(tab => {
       const c = check(tab.key, tab.on, async on => {
         try { shell.tabs = await call<TabsState>("tabs.set", { tab: tab.key, on }); }
@@ -125,7 +141,12 @@ export function tabsSection() {
   };
   on("tabs", paint);
   const el = h("div", label("COLLECTION TABS"),
-    note("Choose which tabs your collection shows. A tab that is off is only hidden: nothing in it is removed, and it comes back as it was."), boxes);
+    note("Choose which tabs your collection shows. A tab that is off is only hidden: nothing in it is removed, and it comes back as it was."), boxes,
+    h("div.label", { style: { margin: "14px 0 3px 0" } }, "WHEN THE TABS DON'T FIT ACROSS THE WINDOW"),
+    h("div", { style: { display: "flex", flexWrap: "wrap" } }, ...overflow.map(r => r.el)),
+    label("LAYOUT"),
+    note("How Phoenix's window is laid out. Tablet and phone work like Phoenix on an Android tablet or phone, and suit a narrow window or a touch screen."),
+    ...layouts.map(r => h("div", r.el)));
   return { el, shown: () => paint(shell.tabs) };
 }
 

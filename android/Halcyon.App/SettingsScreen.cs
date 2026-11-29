@@ -263,6 +263,21 @@ public static class SettingsScreen
                 Sub = "when Phoenix starts again, the queue is put back, paused where it was",
                 Click = () => { S.ResumeOnStart = !S.ResumeOnStart; if (!S.ResumeOnStart) S.ResumeTracks = new(); S.Save(); page.Reload(); }
             });
+            rows.Add(Row.Caption("MEDIA CONTROLS"));
+            rows.Add(new Row
+            {
+                Title = "use Android's media controls", Trail = S.MediaControls ? "on" : "off",
+                Sub = S.MediaControls
+                    ? "while Phoenix plays: the media card, the lock screen, headphone and Bluetooth buttons, and Android Auto"
+                    : "off: Phoenix plays with its own notification only, and never takes the buttons from other apps (Android Auto can't use it)",
+                Click = () => { S.MediaControls = !S.MediaControls; S.Save(); PlaybackService.ControlsChanged(); page.Reload(); }
+            });
+            rows.Add(new Row
+            {
+                Title = "offer to resume Phoenix", Trail = S.ResumeCard ? "on" : "off",
+                Sub = "Android's card for carrying on where you left off, after Phoenix has stopped",
+                Click = () => { S.ResumeCard = !S.ResumeCard; S.Save(); page.Reload(); }
+            });
             rows.Add(Row.Caption("EQUALIZER"));
             rows.Add(new Row { Title = "equalizer", Trail = S.EqEnabled ? "on" : "off", Sub = engine.EqTrouble, Click = () => { S.EqEnabled = !S.EqEnabled; S.Save(); engine.ApplyEqualizer(); page.Reload(); } });
             if (S.EqEnabled)

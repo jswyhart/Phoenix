@@ -46,6 +46,75 @@ export async function runExtras(check: Check, shot: Shot, settle: Settle, until:
   await settle(200);
   check("tabs switched back on return in their places", subTabs().join(",") === "music,videos,pictures,podcasts,books,playlists,radio", subTabs().join(","));
 
+  // ---- the music folders are watched: a song copied in shows up, and goes when it's deleted, without a rescan ----
+  {
+    const watching = await call<number>("smoke.watch", { on: true });
+    const local = songs.find(x => x.local)!;
+    const dropped = await call<string>("smoke.dropSong", { id: local.id });
+    const appeared = await until(() => call<boolean>("smoke.hasSong", { path: dropped }), 15000);
+    await call("smoke.deleteFile", { path: dropped });
+    const gone = await until(async () => !(await call<boolean>("smoke.hasSong", { path: dropped })), 15000);
+    await call("smoke.watch", { on: false });
+    check("the music folders are watched: a song copied in shows up, and goes when it's deleted, without a rescan", watching > 0 && appeared && gone, `watching ${watching}; appeared ${appeared}; gone ${gone}`);
+  }
+
+  // ---- tabs that don't fit: scrolling sideways, or "more…" ----
+  {
+    shell.tabs = await call("tabs.set", { tab: "converter", on: true });
+    const a = await call<{ id: string }[]>("tabs.addCustom", { name: "Concert Recordings" }).catch(() => null);
+    const b = await call<{ id: string }[]>("tabs.addCustom", { name: "Old Radio Shows" }).catch(() => null);
+    shell.tabs = await call("tabs.get");
+    shell.navigate("music");
+    await settle(400);
+    const noMore = shell.tabsUnderMore().length === 0;
+    shell.tabs = await call("tabs.layout", { overflow: "more" });
+    await settle(400);
+    const under = shell.tabsUnderMore();
+    const moreShown = visible(document.querySelector(".moretab"));
+    await shot("43-tabs-more");
+    const lastPage = under[under.length - 1] ?? "";
+    if (lastPage) shell.navigate(lastPage);
+    await settle(300);
+    const pickedStays = lastPage !== "" && !shell.tabsUnderMore().includes(lastPage) && shell.page === lastPage;
+    shell.tabs = await call("tabs.layout", { overflow: "scroll" });
+    await settle(300);
+    const allBack = shell.tabsUnderMore().length === 0 && !visible(document.querySelector(".moretab"));
+    const custom = (await call<{ custom: { id: string; name: string }[] }>("tabs.get")).custom;
+    for (const t of custom.filter(t => t.name === "Concert Recordings" || t.name === "Old Radio Shows")) await call("tabs.removeCustom", { id: t.id });
+    shell.tabs = await call("tabs.set", { tab: "converter", on: false });
+    await settle(300);
+    check("tabs that don't fit scroll sideways, or go under “more…” (the one you're on stays)", (a !== null || b !== null) && noMore && under.length > 0 && moreShown && pickedStays && allBack,
+      `more: ${under.join(", ")}; shown ${moreShown}; picked one stays ${pickedStays}; back ${allBack}`);
+  }
+
+  // ---- layouts: tablet (a menu down the left) and phone (a menu page, one section at a time) ----
+  {
+    shell.tabs = await call("tabs.layout", { layout: "tablet" });
+    await settle(400);
+    const rail = shell.menuShown();
+    shell.navigate("videos");
+    await settle(300);
+    await shot("44-layout-tablet");
+    const railShown = visible(document.querySelector(".rail")) && !visible(document.querySelector(".topnavs"));
+    shell.tabs = await call("tabs.layout", { layout: "phone" });
+    await settle(400);
+    const home = shell.page;
+    const phoneMenu = shell.menuShown();
+    await shot("44-layout-phone");
+    shell.navigate("music");
+    await settle(300);
+    const inMusic = shell.page === "music";
+    shell.goBack();
+    await settle(300);
+    const backHome = shell.page === "home";
+    shell.tabs = await call("tabs.layout", { layout: "desktop" });
+    await settle(400);
+    const desktop = shell.page !== "home" && visible(document.querySelector(".topnavs"));
+    check("layouts: tablet has a menu down the left, phone a menu page with back returning to it, and desktop comes back",
+      rail[0] === "quickplay" && rail[rail.length - 1] === "settings" && rail.includes("music") && railShown && home === "home" && phoneMenu.join() === rail.join() && inMusic && backHome && desktop,
+      `tablet: ${rail.join(", ")} (rail ${railShown}); phone: on ${home}, ${phoneMenu.length} words, music ${inMusic}, back home ${backHome}; desktop ${desktop}`);
+  }
+
   // ---- the music page: shuffle all is a tab, the playing time follows the counts, and the bar sorts and filters ----
   shell.navigate("music");
   const music = shell.get<MusicPage>("music");

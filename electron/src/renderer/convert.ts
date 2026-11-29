@@ -36,10 +36,10 @@ export function convertPage(): ConvertPage {
   addFolder.title = "Every song and video in a folder and the folders inside it";
   clear.title = "Takes the files out of this list (nothing is deleted)";
 
-  const el = h("div.page", { style: { margin: "0 0 0 8px" } },
-    h("div.zunehead", "converter"),
+  // no heading of its own: the tab above already says "converter"
+  const el = h("div.page", { style: { margin: "14px 0 0 8px" } },
     h("div.note", { style: { marginRight: "28px" } }, "Makes copies of songs, or of the sound of videos, in another format. The originals stay as they are, and the copies keep their tags and cover. " +
-      `Add files with the buttons, by dragging them here from ${isMac ? "Finder" : "your file manager"}, or with Convert… on a song's menu.`),
+      `Add files with the buttons, by dragging them here from ${isMac ? "Finder" : "your file manager"}, or with Convert… on a song, album or artist's menu.`),
     h("div", { style: { display: "flex", flexWrap: "wrap", rowGap: "6px" } }, addFiles, addFolder, clear),
     h("div.label", { style: { marginTop: "18px" } }, "FORMAT"), format,
     h("div.label", { style: { marginTop: "16px" } }, "SAVE THE COPIES"),
@@ -63,7 +63,7 @@ export function convertPage(): ConvertPage {
     if (files.length > 0) void add(files);
   });
 
-  const describe = (j: Job) => j.state === "converting" ? `converting… ${Math.round(j.progress * 100)}%`
+  const describe = (j: Job) => j.state === "converting" ? "converting…"
     : j.state === "done" ? `done → ${j.targetName}`
     : j.state === "failed" ? `couldn't convert: ${j.message}`
     : j.state === "stopped" ? "stopped" : "waiting";
@@ -72,17 +72,21 @@ export function convertPage(): ConvertPage {
     st = s;
     if (format.options.length !== s.formats.length) format.replaceChildren(...s.formats.map(f => h("option", { value: f.key }, f.name)));
     format.value = s.format;
-    folder.textContent = s.folder === "" ? "next to each original" : s.folder;
+    folder.textContent = s.folder === "" ? "next to each original" : shortPath(s.folder);
+    folder.title = s.folder;
     go.disabled = s.busy || !s.jobs.some(j => j.state === "waiting" || j.state === "stopped");
     stop.disabled = !s.busy;
     clear.disabled = s.busy;
     status.textContent = s.status;
     list.replaceChildren(...(s.jobs.length === 0 ? [h("div.dim", { style: { marginTop: "8px" } }, "Nothing to convert yet.")] : s.jobs.map(j =>
+      // the file's name, then how it's going: a bar while it converts, and "show" beside the finished copy
       h("div", { style: { display: "flex", alignItems: "center", gap: "16px", padding: "3px 0" } },
-        h("div", { style: { flex: "1 1 0", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: j.source }, j.name),
+        h("div", { style: { flex: "0 1 520px", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: j.source }, j.name),
+        j.state === "converting" ? h("div.convbar", { style: { width: "120px", height: "4px", background: "var(--bg-alt, rgba(128,128,128,.2))", flex: "none" } },
+          h("div", { style: { width: `${Math.round(Math.min(1, Math.max(0, j.progress)) * 100)}%`, height: "100%", background: "var(--accent)" } })) : null,
         h(j.state === "failed" ? "div.statusline" : j.state === "waiting" || j.state === "stopped" ? "div.dim" : "div",
-          { style: { width: "300px", flex: "none", margin: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: describe(j) }, describe(j)),
-        j.state === "done" ? textBtn("show", () => void host.reveal(j.target)) : h("span", { style: { width: "34px" } })))));
+          { style: { flex: "0 1 auto", minWidth: "0", margin: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: describe(j) }, describe(j)),
+        j.state === "done" ? textBtn("show", () => void host.reveal(j.target)) : null))));
   }
 
   async function add(paths: string[]) {
@@ -101,9 +105,17 @@ export function convertPage(): ConvertPage {
 }
 
 /** "Convert…" on the song menus while the converter tab is on: the songs go to its list, and it comes into view. */
+/** A long folder shortened in the middle: the start and the last two folders ("/Users/…/Music/Converted"). */
+export function shortPath(path: string, max = 60) {
+  if (path.length <= max) return path;
+  const sep = path.includes("\\") ? "\\" : "/";
+  const parts = path.split(sep);
+  return parts.length <= 3 ? path : [parts[0] || "", "…", parts[parts.length - 2], parts[parts.length - 1]].join(sep);
+}
+
 export function installConvertMenu(navigate: (page: string) => void) {
-  menuHooks.convert = (ids, count) => (shell.tabs.tabs.some(t => t.key === "converter" && t.on) ? {
-    label: count === 1 ? "Convert…" : `Convert ${count} songs…`,
+  menuHooks.convert = (ids, label) => (shell.tabs.tabs.some(t => t.key === "converter" && t.on) ? {
+    label,
     action: async () => {
       const r = await call<{ added: number }>("converter.addSongs", { ids: await ids() });
       navigate("converter");

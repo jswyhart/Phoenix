@@ -463,6 +463,11 @@ else {
       const r = await dialog.showOpenDialog(win!, { title: String(title ?? "Open"), properties: ["openFile"], filters: filterList(filters) });
       return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0];
     });
+    handle("phoenix:minWidth", (width: unknown) => {
+      const w = Math.max(560, Math.min(1080, Number(width) || 1080));
+      win?.setMinimumSize(w, 620);
+      if (win && !win.isMaximized() && win.getSize()[0] < w) win.setSize(w, win.getSize()[1]);
+    });
     handle("phoenix:openFiles", async (title: unknown, filters: unknown) => {
       const r = await dialog.showOpenDialog(win!, { title: String(title ?? "Open"), properties: ["openFile", "multiSelections"], filters: filterList(filters) });
       return r.canceled ? [] : r.filePaths;

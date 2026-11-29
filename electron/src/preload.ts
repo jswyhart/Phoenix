@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("phoenix", {
   /** Asks where to save a file (backups, OPML lists); null when cancelled. */
   saveFile: (title: string, name: string, filters: unknown): Promise<string | null> => ipcRenderer.invoke("phoenix:saveFile", title, name, filters),
   openFile: (title: string, filters: unknown): Promise<string | null> => ipcRenderer.invoke("phoenix:openFile", title, filters),
+  minWidth: (width: number): Promise<void> => ipcRenderer.invoke("phoenix:minWidth", width),
   /** Asks for any number of files (the converter); empty when cancelled. */
   openFiles: (title: string, filters: unknown): Promise<string[]> => ipcRenderer.invoke("phoenix:openFiles", title, filters),
   pathOf: (file: File): string => { try { return webUtils.getPathForFile(file); } catch { return ""; } },

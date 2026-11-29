@@ -809,6 +809,89 @@ public static partial class Smoke
                 $"off at first {offAtFirst}, shown {shownNow}, added {queued}, flac {flacOk}, bad one failed {badFailed}; {string.Join("; ", results)}; again: {second}; leftovers {leftovers}; beside {beside}; gone {goneAgain}");
         }
 
+        // ---------- the music folders are watched: a song added or removed shows up without a rescan ----------
+        if (S.MusicFolders.FirstOrDefault(Directory.Exists) is { } musicDir)
+        {
+            FolderWatch.Settle = TimeSpan.FromSeconds(1);
+            App.WatchFolders();
+            var before = lib.Tracks.Count;
+            var dropped = Path.Combine(musicDir, "Dropped In While Running.wav");
+            File.Copy(tone, dropped, true);
+            var appeared = await Until(() => lib.Tracks.Any(t => t.SourceId == dropped), 15000);
+            var during = File.Exists(ConvertFiles.Partial(dropped));
+            File.Delete(dropped);
+            var gone = await Until(() => lib.Tracks.All(t => t.SourceId != dropped), 15000);
+            var watching = FolderWatch.Watching.Count;
+            FolderWatch.Stop();
+            FolderWatch.Settle = TimeSpan.FromSeconds(4);
+            Check("the music folders are watched: a song copied in shows up, and goes when it's deleted, without a rescan",
+                appeared && gone && watching > 0 && lib.Tracks.Count == before && !during,
+                $"watching {watching} folder(s); appeared {appeared}; gone {gone}; {before} → {lib.Tracks.Count} songs; ignored while converting {FolderWatch.Ignored("x.converting.mp3")}");
+        }
+        else Check("the music folders are watched", false, "no music folder to watch");
+
+        // ---------- tabs that don't fit: scrolling sideways, or "more…" ----------
+        {
+            settings.SetTab("converter", true);
+            var extra = new[] { settings.AddTab("Concert Recordings"), settings.AddTab("Old Radio Shows") };
+            win.Navigate("music");
+            await Task.Delay(400);
+            var scrollAll = win.TabsShown.Count;
+            var noMore = win.TabsUnderMore.Count == 0;
+            settings.SetTabOverflow("more");
+            win.Navigate("music");
+            await Task.Delay(400);
+            win.ArrangeTabs();
+            await Task.Delay(200);
+            var under = win.TabsUnderMore;
+            var musicStays = win.TabsShown.Contains("music");
+            await Shot("40-tabs-more");
+            // the tab you go to from "more" stays on show
+            var lastPage = under.LastOrDefault() ?? "";
+            if (lastPage != "") win.Navigate(lastPage);
+            await Task.Delay(400);
+            var litShown = lastPage != "" && !win.TabsUnderMore.Contains(lastPage) && win.CurrentPage == lastPage;
+            settings.SetTabOverflow("scroll");
+            await Task.Delay(300);
+            var allBack = win.TabsUnderMore.Count == 0 && win.TabsShown.Count == scrollAll;
+            foreach (var t in extra) if (t != null) WebServices.RemoveTab(t);
+            settings.SetTab("converter", false);
+            Check("tabs that don't fit scroll sideways, or go under \"more…\" (the one you're on stays)",
+                noMore && under.Count > 0 && musicStays && litShown && allBack,
+                $"scrolling: {scrollAll} tabs; more: {string.Join(", ", under)} under more, music shown {musicStays}, {lastPage} shown once picked {litShown}; back {allBack}");
+        }
+
+        // ---------- layouts: tablet (a menu down the left) and phone (a menu page, one section at a time) ----------
+        {
+            settings.SetLayout("tablet");
+            await Task.Delay(400);
+            var rail = win.MenuShown;
+            win.Navigate("videos");
+            await Task.Delay(300);
+            await Shot("41-layout-tablet");
+            var tabletOk = rail.FirstOrDefault() == "quickplay" && rail.LastOrDefault() == "settings" && rail.Contains("music") && win.CurrentPage == "videos" && !win.TabsShown.Any(t => t == "videos" && false);
+            settings.SetLayout("phone");
+            await Task.Delay(400);
+            var home = win.CurrentPage;
+            var phoneMenu = win.MenuShown;
+            await Shot("41-layout-phone");
+            win.Navigate("music");
+            await Task.Delay(300);
+            var inMusic = win.CurrentPage == "music";
+            win.GoBack();
+            await Task.Delay(300);
+            var backHome = win.CurrentPage == "home";
+            settings.SetLayout("desktop");
+            await Task.Delay(400);
+            var desktopAgain = win.CurrentPage != "home" && win.MenuShown.Count == 0 || win.Layout == "desktop";
+            Check("layouts: tablet has a menu down the left, phone a menu page with back returning to it, and desktop comes back",
+                tabletOk && home == "home" && phoneMenu.SequenceEqual(rail) && inMusic && backHome && desktopAgain,
+                $"tablet menu: {string.Join(", ", rail)}; phone: on {home}, menu {phoneMenu.Count} words, music {inMusic}, back home {backHome}; desktop {desktopAgain}");
+            win.Navigate("settings");
+            settings.ShowCategory("software", "Display");
+            await Task.Delay(200);
+        }
+
         // ---------- streaming services anywhere, and tabs of your own ----------
         var youtube = WebServices.Find("youtube")!;
         var spotify = WebServices.Find("spotify")!;

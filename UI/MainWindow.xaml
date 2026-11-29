@@ -32,7 +32,7 @@
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="BackBtn" Style="{StaticResource IconBtn}" Content="&#xE72B;" Margin="-10,0,10,0" ToolTip="Back"
                         WindowChrome.IsHitTestVisibleInChrome="True" Click="Back_Click" IsEnabled="False"/>
-                <StackPanel Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center">
+                <StackPanel x:Name="TopNav" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center">
                     <RadioButton x:Name="NavQuick" Style="{StaticResource NavTop}" Content="QUICKPLAY" GroupName="big" Click="NavBig_Click" Tag="quickplay"/>
                     <RadioButton x:Name="NavColl" Style="{StaticResource NavTop}" Content="COLLECTION" GroupName="big" Click="NavBig_Click" Tag="collection"/>
                     <RadioButton x:Name="NavSettings" Style="{StaticResource NavTop}" Content="SETTINGS" GroupName="big" Click="NavBig_Click" Tag="settings"/>
@@ -47,7 +47,11 @@
                 </DockPanel>
             </Border>
 
-            <StackPanel x:Name="SubNav" Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,0" WindowChrome.IsHitTestVisibleInChrome="True">
+            <!-- the collection's tabs; when they don't fit, they scroll sideways or the rest go under "more" (settings → display) -->
+            <DockPanel x:Name="SubNavRow" Grid.Row="1" Margin="0,10,0,0" WindowChrome.IsHitTestVisibleInChrome="True">
+            <RadioButton x:Name="MoreTab" DockPanel.Dock="Right" Style="{StaticResource NavSection}" Content="more…" GroupName="moretab" Click="MoreTab_Click" Visibility="Collapsed" Margin="0,0,28,0" ToolTip="The tabs that don't fit"/>
+            <ScrollViewer x:Name="SubNavScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="SubNav_Wheel">
+            <StackPanel x:Name="SubNav" Orientation="Horizontal">
                 <RadioButton Style="{StaticResource NavSection}" Content="music" GroupName="sub" Click="NavSub_Click" Tag="music"/>
                 <RadioButton Style="{StaticResource NavSection}" Content="videos" GroupName="sub" Click="NavSub_Click" Tag="videos"/>
                 <RadioButton Style="{StaticResource NavSection}" Content="pictures" GroupName="sub" Click="NavSub_Click" Tag="pictures"/>
@@ -57,11 +61,25 @@
                 <RadioButton x:Name="NavRadio" Style="{StaticResource NavSection}" Content="radio" GroupName="sub" Click="NavSub_Click" Tag="radio"/>
                 <RadioButton Style="{StaticResource NavSection}" Content="converter" GroupName="sub" Click="NavSub_Click" Tag="converter" Visibility="Collapsed"/>
             </StackPanel>
+            </ScrollViewer>
+            </DockPanel>
         </Grid>
         <!-- the pink tab at the window edge marks the top navigation -->
         <Rectangle Grid.Row="0" Width="7" Height="34" Fill="{DynamicResource AccentGrad}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,3,0,0" IsHitTestVisible="False"/>
 
-        <ContentControl x:Name="Host" Grid.Row="1" Focusable="False"/>
+        <!-- the page, with the tablet layout's menu down its left (settings → display → layout) -->
+        <Grid x:Name="Body" Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="Rail" Width="250" Visibility="Collapsed" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" Margin="0,0,0,8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel x:Name="RailItems" Margin="28,0,0,20"/>
+                </ScrollViewer>
+            </Border>
+            <ContentControl x:Name="Host" Grid.Column="1" Focusable="False"/>
+        </Grid>
 
         <!-- ===== now playing layer (its own colours: the theme's Now... ones, put in this grid's resources by MainWindow.NowColours) ===== -->
         <Grid x:Name="NowLayer" Grid.Row="0" Grid.RowSpan="2" Background="{DynamicResource NowBg}" Visibility="Collapsed" TextElement.Foreground="{DynamicResource Fg}"
@@ -221,15 +239,20 @@
 
         <!-- ===== transport ===== -->
         <Border x:Name="Transport" Grid.Row="2" Background="{DynamicResource BgAlt}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
-            <Grid Height="80">
+            <!-- a narrow window folds it in two: what's playing above, the buttons below (MainWindow.ArrangeTransport) -->
+            <Grid x:Name="BarGrid" Height="80">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="460"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
                 <!-- left: drag music onto these to sync it with the phone, add it to the burn list, or add it to a playlist -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,0,0">
+                <StackPanel x:Name="BarLeft" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,0,0">
                     <Button x:Name="PhoneTarget" Style="{StaticResource DropBtn}" Tag="phone" Click="DropTarget_Click" AllowDrop="True" DragEnter="DropTarget_DragEnter" DragLeave="DropTarget_DragLeave" DragOver="DropTarget_DragOver" Drop="DropTarget_Drop"
                             ToolTip="Phone. Drag and drop things here to sync with your phone.">
                         <Grid Width="18" Height="28">
@@ -290,7 +313,7 @@
                 </DockPanel>
 
                 <!-- right: transport -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,22,0">
+                <StackPanel x:Name="BarRight" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,22,0">
                     <Button x:Name="ShuffleBtn" Style="{StaticResource IconBtn}" Content="&#xE8B1;" FontSize="14" Click="Shuffle_Click" ToolTip="Shuffle"/>
                     <Button Style="{StaticResource IconBtn}" Content="&#xE892;" Click="Prev_Click" ToolTip="Previous (Ctrl + Left)"/>
                     <Button x:Name="PlayBtn" Style="{StaticResource IconBtn}" Content="&#xE768;" FontSize="22" Width="48" Click="Play_Click" ToolTip="Play / pause (Space)"/>

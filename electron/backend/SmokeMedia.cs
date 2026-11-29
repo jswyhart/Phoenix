@@ -75,6 +75,22 @@ public static partial class Api
             File.WriteAllText(file, "this is not sound, only text that pretends to be");
             return file;
         });
+        // the music folders watched while Phoenix runs: a copy of a song dropped in, and whether the library has it
+        Rpc.On("smoke.watch", p =>
+        {
+            Halcyon.Services.FolderWatch.Settle = TimeSpan.FromSeconds(p.Bool("on") ? 1 : 4);
+            if (p.Bool("on")) WatchFolders(); else Halcyon.Services.FolderWatch.Stop();
+            return Halcyon.Services.FolderWatch.Watching.Count;
+        });
+        Rpc.On("smoke.dropSong", p =>
+        {
+            var t = Lib.ById[p.Long("id")];
+            var dir = S.MusicFolders.First(Directory.Exists);
+            var file = Path.Combine(dir, "Dropped In While Running" + Path.GetExtension(t.SourceId));
+            File.Copy(t.SourceId, file, true);
+            return file;
+        });
+        Rpc.On("smoke.hasSong", p => Lib.Tracks.Any(t => t.SourceId == p.Str("path")));
         Rpc.On("smoke.deleteFile", p => { File.Delete(p.Str("path")); return !File.Exists(p.Str("path")); });
         Rpc.On("smoke.playback", p => new
         {

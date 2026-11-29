@@ -76,6 +76,7 @@ public partial class SettingsView
 
     void LoadTabs()
     {
+        LoadLayout();
         TabChecks.Children.Clear();
         foreach (var tab in Settings.AllTabs)
         {
@@ -85,6 +86,37 @@ public partial class SettingsView
             box.Click += (_, _) => SetTab(name, box.IsChecked == true);
             TabChecks.Children.Add(box);
         }
+    }
+
+    void LoadLayout()
+    {
+        OverflowMore.IsChecked = S.TabOverflow == "more";
+        OverflowScroll.IsChecked = S.TabOverflow != "more";
+        LayoutTablet.IsChecked = S.Layout == "tablet";
+        LayoutPhone.IsChecked = S.Layout == "phone";
+        LayoutDesktop.IsChecked = S.Layout is not ("tablet" or "phone");
+    }
+
+    void Overflow_Click(object sender, RoutedEventArgs e) => SetTabOverflow((string)((FrameworkElement)sender).Tag);
+    void Layout_Click(object sender, RoutedEventArgs e) => SetLayout((string)((FrameworkElement)sender).Tag);
+
+    /// <summary>What the collection's tabs do when they don't fit: "scroll" or "more".</summary>
+    public void SetTabOverflow(string how)
+    {
+        S.TabOverflow = how == "more" ? "more" : "scroll";
+        Keep();
+        App.Win.ArrangeTabs();
+        LoadLayout();
+    }
+
+    /// <summary>The window's layout: "desktop", "tablet" or "phone".</summary>
+    public void SetLayout(string layout)
+    {
+        S.Layout = layout is "tablet" or "phone" ? layout : "desktop";
+        Keep();
+        App.Win.ApplyLayout();
+        if (S.Layout != "phone") App.Win.Navigate("settings");   // stay here (the phone layout starts from its menu)
+        LoadLayout();
     }
 
     public List<CheckBox> TabBoxes => TabChecks.Children.OfType<CheckBox>().ToList();

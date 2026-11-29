@@ -226,6 +226,7 @@ static class Program
         }
         catch { }
         try { Api.Sync.Stop(); } catch { }
+        try { Halcyon.Services.FolderWatch.Stop(); } catch { }
         try { Updates.OnShutdownRevert(); Updates.OnShutdown(); } catch { }
         try { Engine.Dispose(); } catch { }
         Environment.Exit(0);

@@ -31,7 +31,7 @@ import { quickplayPage } from "./quickplay";
 import { radioPage } from "./radio";
 import { statsPage } from "./stats";
 import { settingsPage } from "./settings";
-import { Page, shell } from "./shell";
+import { debounce, Page, shell } from "./shell";
 import { runSmoke } from "./smoke";
 import { videosPage } from "./videos";
 import { customTabPage, loadWeb, onWeb, remote, serviceById, WebServicePage, webState } from "./web";
@@ -59,7 +59,12 @@ async function start() {
   const root = document.getElementById("root")!;
 
   // ---------- header ----------
-  const backBtn = iconBtn("back", "Back", () => { const p = back.pop(); if (p) navigate(p, false); });
+  const goBack = () => {
+    const p = back.pop();
+    if (p) navigate(p, false);
+    else if (layout() === "phone" && shell.page !== "home") navigate("home", false);   // the phone layout's back returns to its menu
+  };
+  const backBtn = iconBtn("back", "Back", goBack);
   backBtn.style.margin = "0 10px 0 -10px";
   const top = new Map<string, HTMLElement>();
   const topNav = (key: string, label: string) => {
@@ -74,6 +79,15 @@ async function start() {
   miniBtn.style.marginRight = "14px";
   const sub = new Map<string, HTMLElement>();
   const subNav = h("div.subnav");
+  // tabs that don't fit: the line scrolls sideways (the wheel moves it), or the rest go under "more…" (settings → display)
+  const moreTab = h("div.nav.section.moretab.hidden", { title: "The tabs that don't fit", onclick: () => openMore() }, "more…");
+  const subScroll = h("div.subscroll", subNav);
+  subScroll.addEventListener("wheel", e => {
+    if (subScroll.scrollWidth <= subScroll.clientWidth) return;
+    subScroll.scrollLeft += e.deltaY || e.deltaX;
+    e.preventDefault();
+  }, { passive: false });
+  const subRow = h("div.subrow", subScroll, moreTab);
   /**
    * The collection's tabs, in order: its own that are switched on, then tabs of your own, then streaming services that
    * have a tab of their own (as on Windows).
@@ -99,13 +113,16 @@ async function start() {
   paintTabs();
   const header = h("div.header",
     h("div.top",
-      h("div", backBtn, topNav("quickplay", "QUICKPLAY"), topNav("collection", "COLLECTION"), topNav("settings", "SETTINGS"), status),
+      h("div", backBtn, h("span.topnavs", topNav("quickplay", "QUICKPLAY"), topNav("collection", "COLLECTION"), topNav("settings", "SETTINGS")), status),
       h("div", miniBtn, h("div.searchbox", search, icon("search", 12)), logo)),
-    subNav);
+    subRow);
   // pages are swapped in the first slot; streaming services' pages stay in the second (a <webview> taken out of the
   // window would stop playing and lose its place), shown or moved out of sight
   const pageSlot = h("div.slot"), webSlot = h("div.slot.web");
-  const hostEl = h("div", { style: { minHeight: "0", position: "relative" } }, pageSlot, webSlot);
+  const hostEl = h("div", { style: { minHeight: "0", minWidth: "0", position: "relative" } }, pageSlot, webSlot);
+  // the tablet layout's menu down the left, beside the page (settings → display → layout)
+  const rail = h("div.rail");
+  const body = h("div.body", rail, hostEl);
 
   // ---------- navigation ----------
   const pages = new Map<string, Page>();
@@ -128,6 +145,7 @@ async function start() {
 
   function navigate(page: string, push = true) {
     if (now.open) now.show(false);
+    if (page === "home" && layout() !== "phone") page = "quickplay";
     if (page === shell.page) return;
     if (page.startsWith("web:") && !serviceById(page.slice(4))?.on) page = collPage;
     if (push && shell.page !== "") back.push(shell.page);
@@ -146,10 +164,78 @@ async function start() {
     top.get("quickplay")!.classList.toggle("on", page === "quickplay" || page === "stats");
     top.get("collection")!.classList.toggle("on", isColl || page === "search" || page === "phone");
     top.get("settings")!.classList.toggle("on", page === "settings" || page === "care");
-    subNav.classList.toggle("hidden", !isColl);
+    subRow.classList.toggle("hidden", !isColl || layout() !== "desktop");
     sub.forEach((el, key) => el.classList.toggle("on", key === lit));
-    backBtn.disabled = back.length === 0;
+    backBtn.disabled = back.length === 0 && !(layout() === "phone" && page !== "home");
+    if (page !== "home") lastSection = sectionOf(page);
+    paintMenus();
+    arrangeTabs();
+    if (layout() === "desktop" && shell.tabs.overflow !== "more") sub.get(lit)?.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
+
+  // ---------- layouts: desktop, tablet (a menu down the left) and phone (a menu page, one section at a time) ----------
+  const layout = () => (shell.tabs.layout === "tablet" || shell.tabs.layout === "phone" ? shell.tabs.layout : "desktop");
+  let lastSection = "", laidOut = "";
+  const sections = (): [string, string][] => [["quickplay", "quickplay"], ...collectionTabs(), ["settings", "settings"]];
+  /** The section a page belongs to (listening stats is quickplay's, library care is settings'). */
+  const sectionOf = (page: string) => (page === "stats" ? "quickplay" : page === "care" ? "settings" : litTab(page));
+  const phoneItems = h("div.phonemenu");
+  makers.home = () => ({ el: h("div.page", { style: { overflowY: "auto" } }, phoneItems), shown: () => paintMenus() });
+  const menuWord = (page: string, label: string, lit: boolean) => {
+    const el = h("div.nav.menuword", { onclick: () => navigate(page) }, label);
+    el.classList.toggle("on", lit);
+    el.dataset.page = page;
+    return el;
+  };
+  function paintMenus() {
+    if (layout() === "tablet") rail.replaceChildren(...sections().map(([p, label]) => menuWord(p, label, p === sectionOf(shell.page))));
+    if (layout() === "phone") phoneItems.replaceChildren(...sections().map(([p, label]) => menuWord(p, label, p === lastSection)));
+  }
+  shell.menuShown = () => [...(layout() === "tablet" ? rail : phoneItems).querySelectorAll<HTMLElement>(".menuword")].map(e => e.dataset.page ?? "");
+  shell.goBack = goBack;
+  function applyLayout() {
+    const l = layout();
+    if (l === laidOut) return;
+    laidOut = l;
+    root.dataset.layout = l;
+    void host.minWidth(l === "phone" ? 640 : l === "tablet" ? 900 : 1080);
+    if (shell.page === "") return;   // not shown yet: the first navigate lays it out
+    const page = shell.page;
+    shell.page = "";
+    navigate(l === "phone" ? "home" : page === "home" ? "quickplay" : page, false);
+  }
+
+  /** With "more…": the tabs that fit stay, the rest go in its menu (the one you're on always stays). */
+  let overflow: string[] = [];
+  function arrangeTabs() {
+    sub.forEach(el => el.classList.remove("overflowed"));
+    overflow = [];
+    moreTab.classList.add("hidden");
+    subScroll.classList.toggle("clip", shell.tabs.overflow === "more");
+    if (layout() !== "desktop" || shell.tabs.overflow !== "more" || subRow.classList.contains("hidden")) return;
+    const els = [...sub.values()];
+    const width = (el: HTMLElement) => el.getBoundingClientRect().width + parseFloat(getComputedStyle(el).marginRight || "0");
+    let room = subRow.clientWidth;
+    if (els.reduce((n, el) => n + width(el), 0) <= room) return;
+    moreTab.classList.remove("hidden");
+    room -= width(moreTab);
+    const lit = els.find(el => el.classList.contains("on"));
+    let used = lit ? width(lit) : 0;
+    for (const el of els) {
+      if (el === lit) continue;
+      const w = width(el);
+      if (used + w <= room) { used += w; continue; }
+      el.classList.add("overflowed");
+      overflow.push(el.dataset.page ?? "");
+    }
+    if (overflow.length === 0) moreTab.classList.add("hidden");
+  }
+  shell.tabsUnderMore = () => [...overflow];
+  function openMore() {
+    const labels = new Map(collectionTabs());
+    menuAt(overflow.map(p => ({ label: labels.get(p) ?? p, action: () => navigate(p) })), moreTab);
+  }
+  window.addEventListener("resize", debounce(arrangeTabs, 100));
 
   shell.navigate = navigate;
   shell.get = get;
@@ -168,6 +254,9 @@ async function start() {
   // a tab switched off in settings leaves the collection; if it was showing, the first tab that is on takes its place
   const tabsChanged = () => {
     paintTabs();
+    applyLayout();
+    paintMenus();
+    arrangeTabs();
     if (!collection().includes(collPage)) collPage = builtIn()[0] ?? "music";
     const gone = (shell.tabs.tabs.some(x => x.key === shell.page && !x.on))
       || (shell.page.startsWith("tab:") && !shell.tabs.custom.some(t => t.page === shell.page))
@@ -372,7 +461,8 @@ async function start() {
   });
   on("queue", q => { shell.queue = q; now.queueChanged(); });
 
-  root.append(header, hostEl, transport, now.el);
+  root.append(header, body, transport, now.el);
+  applyLayout();
 
   // ---------- search ----------
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -447,7 +537,7 @@ async function start() {
   installDialogs();
   installTools();
   menuHooks.mixview = (key, artist) => { navigate("mixview"); void get<MixviewPage>("mixview").show(key, artist); };
-  navigate("quickplay");
+  navigate(layout() === "phone" ? "home" : "quickplay");
   paintPlayer(init.player);
   if (host.smoke) void runSmoke();
 }

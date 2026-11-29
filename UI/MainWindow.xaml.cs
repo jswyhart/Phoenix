@@ -66,6 +66,7 @@ public partial class MainWindow : Window
             MaxBtn.Content = WindowState == WindowState.Maximized ? "" : "";
         };
         SourceInitialized += (_, _) => _smtc.Init(new WindowInteropHelper(this).Handle);
+        MinWidth = LayoutMinWidth;   // before the window is put back, so a narrow phone-layout window stays narrow
         if (!App.SmokeMode) RestorePlace(App.Settings.WindowPlace);
         Closing += (_, e) =>
         {
@@ -87,7 +88,9 @@ public partial class MainWindow : Window
         ShowQueueTab(App.Settings.ShowLyrics, App.Settings.ShowGenerated);
         ApplyNowPanel();
         ApplyBackground();
-        Navigate("quickplay");
+        ApplyLayout();
+        SizeChanged += (_, _) => { ArrangeTabsSoon(); ArrangeTransport(); };
+        Navigate(Layout == "phone" ? "home" : "quickplay");
         RefreshTransport();
     }
 
@@ -429,6 +432,7 @@ public partial class MainWindow : Window
         "care" => new CareView(),
         "converter" => new ConvertView(),
         "mixview" => new MixviewPage(),
+        "home" => PhoneMenu(),
         _ when page.StartsWith("web:") && WebServices.Find(page[4..]) is { } service => HookWeb(new WebServiceView(service)),
         _ when page.StartsWith("tab:") => new CustomTabView(page),
         _ => throw new ArgumentException(page)
@@ -440,6 +444,7 @@ public partial class MainWindow : Window
     public void Navigate(string page, bool push = true)
     {
         if (IsNowOpen) ShowNow(false);
+        if (page == "home" && Layout != "phone") page = "quickplay";   // the phone layout's menu of sections
         if (page == _page) return;
         if (push && _page != "") _back.Push(_page);
         _page = page;
@@ -455,11 +460,12 @@ public partial class MainWindow : Window
         NavQuick.IsChecked = page is "quickplay" or "stats";
         NavColl.IsChecked = isColl || page == "search";
         NavSettings.IsChecked = page is "settings" or "care";
-        SubNav.Visibility = isColl ? Visibility.Visible : Visibility.Collapsed;
+        SubNavRow.Visibility = isColl && Layout == "desktop" ? Visibility.Visible : Visibility.Collapsed;
         // a service shown under a collection lights that collection's tab; one with a tab of its own lights its own
         var lit = web != null && WebServices.PlaceOf(web) is var place && place != WebServices.OwnTab ? place : page;
         foreach (RadioButton rb in SubNav.Children) rb.IsChecked = (string)rb.Tag == lit;
-        BackBtn.IsEnabled = _back.Count > 0;
+        BackBtn.IsEnabled = _back.Count > 0 || (Layout == "phone" && page != "home");
+        AfterNavigate();
     }
 
     void NavBig_Click(object sender, RoutedEventArgs e)
@@ -468,7 +474,7 @@ public partial class MainWindow : Window
         Navigate(tag == "collection" ? (Settings.AllTabs.Contains(_collPage) && !App.Settings.TabOn(_collPage) ? FirstTab : _collPage) : tag);
     }
 
-    void Logo_Click(object sender, RoutedEventArgs e) => Navigate("quickplay");
+    void Logo_Click(object sender, RoutedEventArgs e) => Navigate(Layout == "phone" ? "home" : "quickplay");
 
     void NavSub_Click(object sender, RoutedEventArgs e) => Navigate((string)((FrameworkElement)sender).Tag);
 
@@ -560,7 +566,8 @@ public partial class MainWindow : Window
     /// <summary>Goes back a page, or to <paramref name="fallback"/> when there is nowhere to go back to.</summary>
     public void GoBackOr(string fallback)
     {
-        if (_back.Count > 0) Navigate(_back.Pop(), push: false); else Navigate(fallback);
+        if (_back.Count > 0) Navigate(_back.Pop(), push: false);
+        else if (Layout == "phone" && _page != "home") Navigate("home", push: false); else Navigate(fallback);
     }
 
     void Back_Click(object sender, RoutedEventArgs e)
@@ -733,6 +740,7 @@ public partial class MainWindow : Window
         if (Settings.AllTabs.Contains(_collPage) && !App.Settings.TabOn(_collPage)) _collPage = FirstTab;
         if (Settings.AllTabs.Contains(_page) && !App.Settings.TabOn(_page)) Navigate(FirstTab);
         if (!App.Settings.TabOn("radio") && P.Current?.Station != null) P.Stop();
+        SectionsChanged();
     }
 
     public void ShowRadioTab() => ShowTabs();
@@ -861,6 +869,7 @@ public partial class MainWindow : Window
         // a tab of your own that was removed is left
         if (_page.StartsWith("tab:") && App.Settings.CustomTabs.All(t => t.Page != _page)) Navigate(FirstTab);
         if (_collPage.StartsWith("tab:") && App.Settings.CustomTabs.All(t => t.Page != _collPage)) _collPage = FirstTab;
+        SectionsChanged();
         // a service that was switched off stops playing, and its page is left
         foreach (var (page, view) in _pages.Where(kv => kv.Value is WebServiceView).Select(kv => (kv.Key, (WebServiceView)kv.Value)).ToList())
         {
@@ -1123,7 +1132,8 @@ public partial class MainWindow : Window
         ShowLocalInfo(cur);
         Tr.SetText(BarTitle, cur?.Title ?? "nothing playing");
         // nothing playing: the bar's middle stays empty (its place is kept, so the controls don't move)
-        BarNow.Visibility = cur == null && !_remoteShown ? Visibility.Hidden : Visibility.Visible;
+        // nothing playing: the strip keeps its place on a wide window, and folds away on a narrow one
+        BarNow.Visibility = cur == null && !_remoteShown ? (BarFolded ? Visibility.Collapsed : Visibility.Hidden) : Visibility.Visible;
         Tr.SetText(BarArtist, cur?.Subtitle ?? "");
         Art.SetPath(BarArt, cur?.ArtPath);
         Tr.SetText(NowTitle, cur?.Title ?? "");

@@ -51,7 +51,15 @@ public class Settings
     public static readonly string[] OptionalTabs = { "converter" };
     /// <summary>Every tab settings can switch on or off, in the order they are shown.</summary>
     public static IEnumerable<string> AllTabs => Tabs.Concat(OptionalTabs);
+    /// <summary>Android: Phoenix shows in the media controls (notification, lock screen, headphone buttons, Android Auto) while it plays. Off: it plays without them.</summary>
+    public bool MediaControls { get; set; } = true;
+    /// <summary>Android: Android may offer to carry on with Phoenix (its "resume" card) after it has stopped.</summary>
+    public bool ResumeCard { get; set; } = true;
     public bool ConverterTab { get; set; }
+    /// <summary>How the window is laid out: "desktop" (sections across the top), "tablet" (a menu down the left, as on an Android tablet) or "phone" (one section at a time from a menu of big words, as on an Android phone).</summary>
+    public string Layout { get; set; } = "desktop";
+    /// <summary>When the collection's tabs don't fit across the window: "scroll" (they scroll sideways) or "more" (the rest go in a "more" menu).</summary>
+    public string TabOverflow { get; set; } = "scroll";
     public string ConvertFormat { get; set; } = "mp3-320";   // a key of the converter's formats (Mac and Linux)
     public string ConvertFolder { get; set; } = "";   // where converted files go; "" = next to each original
     public bool TabOn(string tab) => tab == "converter" ? ConverterTab : !TabsOff.Contains(tab);

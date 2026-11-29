@@ -173,11 +173,21 @@ public partial class App : Application
         void Report(string s) { Win.SetStatus(s); status?.Invoke(s); }
         await Lib.ScanAsync(Report);
         await Lib.SyncServersAsync(Report);
+        if (!SmokeMode) WatchFolders();
     }
+
+    /// <summary>
+    /// Watches the music and video folders while Phoenix runs: a song or video added, changed or removed there is
+    /// picked up a few seconds later, without a rescan by hand. Called again whenever the folders may have changed.
+    /// </summary>
+    public static void WatchFolders() =>
+        FolderWatch.Watch(Settings.MusicFolders.Concat(Settings.VideoFolders),
+            () => Current.Dispatcher.InvokeAsync(() => Lib.ScanAsync(s => Win.SetStatus(s == "" ? "" : s))).Task.Unwrap());
 
     protected override void OnExit(ExitEventArgs e)
     {
         Halcyon.UI.Tray.Dispose();
+        FolderWatch.Stop();
         try { if (!SmokeMode) { RememberQueue(); Settings.Save(); } } catch { }
         if (!SmokeMode) Updater.InstallWaiting();   // an update fetched earlier goes in now that Phoenix is closing
         base.OnExit(e);

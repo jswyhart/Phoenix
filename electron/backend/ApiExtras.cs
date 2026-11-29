@@ -154,7 +154,9 @@ public static partial class Api
     {
         tabs = Settings.AllTabs.Select(t => new { key = t, on = S.TabOn(t) }),
         custom = CustomTabsShape(),
-        own = WebServices.OwnTabs.Select(w => new { id = w.Id, name = w.Name, page = w.Page }).ToList()
+        own = WebServices.OwnTabs.Select(w => new { id = w.Id, name = w.Name, page = w.Page }).ToList(),
+        layout = S.Layout is "tablet" or "phone" ? S.Layout : "desktop",
+        overflow = S.TabOverflow == "more" ? "more" : "scroll"
     };
 
     static object CustomTabsShape() => S.CustomTabs.Select(t => new { id = t.Id, name = t.Name, page = t.Page }).ToList();
@@ -162,6 +164,15 @@ public static partial class Api
     static void RegisterTabs()
     {
         Rpc.On("tabs.get", _ => TabsState());
+        // the window's layout (desktop, tablet or phone) and what tabs that don't fit do (scroll, or go under "more")
+        Rpc.On("tabs.layout", p =>
+        {
+            if (p.Has("layout")) S.Layout = p.Str("layout") is "tablet" or "phone" ? p.Str("layout") : "desktop";
+            if (p.Has("overflow")) S.TabOverflow = p.Str("overflow") == "more" ? "more" : "scroll";
+            Save();
+            Rpc.Emit("tabs", TabsState());
+            return TabsState();
+        });
         Rpc.On("tabs.set", p =>
         {
             var tab = p.Str("tab");

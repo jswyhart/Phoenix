@@ -5,6 +5,37 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+Unreleased
+----------
+
+Added
+- Layouts (Settings → Display → Layout). Desktop is the layout so far, with the sections across
+  the top. Tablet puts a menu of the sections down the left with the page beside it, as on an
+  Android tablet. Phone shows a menu of big words and one section at a time, as on an Android
+  phone; back returns to the menu. Tablet and phone also let the window be narrower.
+- What the collection's tabs do when they don't fit across the window (Settings → Display):
+  they scroll sideways (the mouse wheel moves them), or the rest go under "more…". The tab
+  you're on always stays in view.
+- The music and video folders are watched while Phoenix runs. A song or video added, changed or
+  deleted there shows up (or goes) a few seconds later, without a rescan or a restart. Files
+  still being written, downloaded or converted are left until they're done.
+- Android: two switches under Settings → Playback → Media controls. "Use Android's media
+  controls" can be turned off so Phoenix plays with only its own notification and never takes
+  the lock-screen, headphone, Bluetooth or car buttons from other apps (Android Auto can't use
+  it then). "Offer to resume Phoenix" turns off Android's card for carrying on after Phoenix has
+  stopped.
+- Convert… on album and artist menus too (while the converter tab is on).
+
+Changed
+- The converter page: no second "converter" heading under its tab, a long folder is shortened
+  in the middle (the whole path shows when you point at it), each file shows a progress bar
+  while it converts, and "show" sits right beside the finished copy.
+- On a narrow window, the bar at the bottom folds in two: what's playing above, the drop
+  targets and buttons below, so none of them are cut off.
+
+Fixed
+- Mac/Linux: collection tabs that didn't fit no longer widen the whole window past its edge.
+
 1.0.15 — 2026-11-29
 ------------------
 

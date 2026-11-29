@@ -23,6 +23,7 @@
     <Compile Include="..\..\Services\HeadphoneEq.cs" Link="HeadphoneEq.cs" />
     <Compile Include="..\..\Services\AppLog.cs" Link="AppLog.cs" />
     <Compile Include="..\..\Services\ConvertFiles.cs" Link="ConvertFiles.cs" />
+    <Compile Include="..\..\Services\FolderWatch.cs" Link="FolderWatch.cs" />
   </ItemGroup>
 
 </Project>

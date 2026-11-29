@@ -10,6 +10,8 @@ export interface Host {
   openExternal(url: string): Promise<void>;
   saveFile(title: string, name: string, filters: { name: string; extensions: string[] }[]): Promise<string | null>;
   openFile(title: string, filters: { name: string; extensions: string[] }[]): Promise<string | null>;
+  /** The narrowest the window may be (the phone and tablet layouts allow a narrower one). */
+  minWidth(width: number): Promise<void>;
   openFiles(title: string, filters: { name: string; extensions: string[] }[]): Promise<string[]>;
   /** Where a file dragged in from Finder or the file manager is ("" for one that isn't a file on disk). */
   pathOf(file: File): string;
@@ -58,7 +60,7 @@ export interface PlayerState {
   index: number; playing: boolean; shuffle: boolean; repeat: number; volume: number; muted: boolean; pos: number; dur: number;
   sleep: string; sleepOn: boolean; sleepAtEnd: boolean; canSpeed: boolean; speed: number; castName: string | null;
 }
-export interface TabsState { tabs: { key: string; on: boolean }[]; custom: { id: string; name: string; page: string }[] }
+export interface TabsState { tabs: { key: string; on: boolean }[]; custom: { id: string; name: string; page: string }[]; layout?: string; overflow?: string }
 export interface QueueItem { title: string; subtitle: string; dur: number }
 export interface SettingsState {
   theme: "light" | "dark"; musicFolders: string[]; videoFolders: string[]; pictureFolders: string[]; bookFolders: string[];

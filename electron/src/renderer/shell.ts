@@ -28,6 +28,12 @@ export const shell = {
   /** settings → display's choices the screens follow (quickplay clicks, artist photos, lyrics). */
   display: { quickplayPlays: false, backdrops: false, lyricsAuto: false, showLyrics: false, backdropUsage: "", runInTray: false, showGenerated: false, nowPanel: false, backgroundPicture: "", backgroundStrength: 30 },
   nowOpen: () => false,
+  /** The menu's sections on show (tablet: down the left; phone: the menu page), for the self-test. */
+  menuShown: () => [] as string[],
+  /** Collection tabs put under "more…" because they don't fit (self-test). */
+  tabsUnderMore: () => [] as string[],
+  /** What the back button does. */
+  goBack: () => {},
   /** The video drawing surface (self-test and measurement). */
   video: null as unknown as import("./video").VideoView,
   /** The now playing layer (self-test). */

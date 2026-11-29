@@ -18,6 +18,22 @@ public static partial class Api
     static Timer? _tick;
     static int _ticks;
 
+    /// <summary>
+    /// Watches the music and video folders while Phoenix runs (as on Windows): a song or video added, changed or
+    /// removed there is picked up a few seconds later. Called again whenever the folders may have changed.
+    /// </summary>
+    public static void WatchFolders() =>
+        FolderWatch.Watch(S.MusicFolders.Concat(S.VideoFolders), () =>
+        {
+            var done = new TaskCompletionSource();
+            MainLoop.Post(async () =>
+            {
+                try { await Lib.ScanAsync(App.SetStatus); }
+                finally { done.TrySetResult(); }
+            });
+            return done.Task;
+        });
+
     public static void Register()
     {
         // ---- events ----
@@ -42,7 +58,7 @@ public static partial class Api
         {
             if (!_started && !Program.SmokeMode)
             {
-                App.RefreshCollectionAsync().ContinueWith(t => { if (t.Exception != null) Program.LogError("scan", t.Exception); });
+                App.RefreshCollectionAsync().ContinueWith(t => { if (t.Exception != null) Program.LogError("scan", t.Exception); MainLoop.Post(WatchFolders); });
                 _ = Updates.DailyAsync();
                 if (S.ScrobbleLastFm || S.ScrobbleListenBrainz) _ = Listening.FlushAsync();
             }
@@ -65,7 +81,7 @@ public static partial class Api
                 version = Updates.CurrentText
             };
         });
-        Rpc.On("scan", async _ => { await App.RefreshCollectionAsync(); return Counts(); });
+        Rpc.On("scan", async _ => { await App.RefreshCollectionAsync(); WatchFolders(); return Counts(); });
         // where the page connects for video frames; asked for by the main process, which hands the address to the page
         Rpc.On("video.socket", _ => $"ws://127.0.0.1:{Program.Frames.Port}/video?token={Program.Frames.Token}");
         Rpc.On("art.resolve", async p => new { file = await ArtFiles.ResolveAsync(p.Str("path"), p.Int("size", 300)) });

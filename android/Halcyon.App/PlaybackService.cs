@@ -95,7 +95,22 @@ public class PlaybackService : MediaBrowserService
     const char Sep = '\u001e';
     const string Root = "root";
 
-    public override BrowserRoot? OnGetRoot(string clientPackageName, int clientUid, Bundle? rootHints) => new(Root, null);
+    public override BrowserRoot? OnGetRoot(string clientPackageName, int clientUid, Bundle? rootHints)
+    {
+        // media controls switched off (settings → playback): Android Auto and the system don't get Phoenix at all
+        if (!App.Settings.MediaControls && clientPackageName != PackageName) return null;
+        // Android asking what to offer on its "resume" card after Phoenix has stopped: only if that's allowed
+        if (rootHints?.GetBoolean(BrowserRoot.ExtraRecent) == true && !App.Settings.ResumeCard) return null;
+        return new(Root, null);
+    }
+
+    /// <summary>The media-control switches changed: the session and the notification follow at once.</summary>
+    public static void ControlsChanged()
+    {
+        if (_instance is not { } s) return;
+        if (!App.Settings.MediaControls && s._session != null) s._session.Active = false;
+        s.Refresh();
+    }
 
     public override void OnLoadChildren(string parentId, Result result)
     {
@@ -307,7 +322,10 @@ public class PlaybackService : MediaBrowserService
             .PutLong(AM.MediaMetadata.MetadataKeyDuration, p.DurationMs > 0 ? p.DurationMs : -1)!;
         if (_art != null) meta.PutBitmap(AM.MediaMetadata.MetadataKeyAlbumArt, _art);
         _session.SetMetadata(meta.Build());
-        _session.Active = true;
+        // with media controls off (settings → playback) Phoenix plays without them: no lock-screen or headphone
+        // buttons, no media card, just its own notification
+        var controls = App.Settings.MediaControls;
+        _session.Active = controls;
         LetGoLater();
 
         _session.SetPlaybackState(new AMS.PlaybackState.Builder()
@@ -326,7 +344,7 @@ public class PlaybackService : MediaBrowserService
             .SetOngoing(p.IsPlaying)!
             .SetShowWhen(false)!
             .SetDeleteIntent(Act(ActStop, 4))!
-            .SetStyle(new Notification.MediaStyle().SetMediaSession(_session.SessionToken)!.SetShowActionsInCompactView(0, 1, 2))!;
+            .SetStyle(controls ? new Notification.MediaStyle().SetMediaSession(_session.SessionToken)!.SetShowActionsInCompactView(0, 1, 2) : null)!;
         if (_art != null) b.SetLargeIcon(_art);
         b.AddAction(NoteAction(Android.Resource.Drawable.IcMediaPrevious, "Previous", Act(ActPrev, 1)));
         b.AddAction(p.IsPlaying

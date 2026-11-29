@@ -108,6 +108,10 @@ public class Settings
     /// <summary>Every tab settings can switch on or off, in the order they are shown.</summary>
     public static IEnumerable<string> AllTabs => Tabs.Concat(OptionalTabs);
     public bool ConverterTab { get; set; }
+    /// <summary>How the window is laid out: "desktop" (sections across the top), "tablet" (a menu down the left, as on an Android tablet) or "phone" (one section at a time from a menu of big words, as on an Android phone).</summary>
+    public string Layout { get; set; } = "desktop";
+    /// <summary>When the collection's tabs don't fit across the window: "scroll" (they scroll sideways) or "more" (the rest go in a "more" menu).</summary>
+    public string TabOverflow { get; set; } = "scroll";
     public int ConvertFormat { get; set; }        // index into CdAudio.Formats
     public string ConvertFolder { get; set; } = "";   // where converted files go; "" = next to each original
     public bool TabOn(string tab) => tab == "converter" ? ConverterTab : !TabsOff.Contains(tab);
