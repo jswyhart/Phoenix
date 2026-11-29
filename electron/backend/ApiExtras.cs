@@ -21,6 +21,7 @@ public static partial class Api
         RegisterBackup();
         RegisterWeb();
         RegisterCare();
+        RegisterConvert();
         RegisterMetadata();
         RegisterTools();
         RegisterNow();
@@ -151,7 +152,7 @@ public static partial class Api
 
     static object TabsState() => new
     {
-        tabs = Settings.Tabs.Select(t => new { key = t, on = S.TabOn(t) }),
+        tabs = Settings.AllTabs.Select(t => new { key = t, on = S.TabOn(t) }),
         custom = CustomTabsShape(),
         own = WebServices.OwnTabs.Select(w => new { id = w.Id, name = w.Name, page = w.Page }).ToList()
     };
@@ -164,7 +165,7 @@ public static partial class Api
         Rpc.On("tabs.set", p =>
         {
             var tab = p.Str("tab");
-            if (!Settings.Tabs.Contains(tab)) throw new InvalidOperationException("there is no such tab");
+            if (!Settings.AllTabs.Contains(tab)) throw new InvalidOperationException("there is no such tab");
             if (!S.SetTab(tab, p.Bool("on"))) throw new InvalidOperationException("One tab has to stay on.");
             // radio switched off: a station that is playing stops, as on Windows
             if (!S.TabOn("radio") && P.Current?.Station != null) P.Stop();

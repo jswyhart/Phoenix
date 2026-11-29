@@ -5,6 +5,20 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+Unreleased
+----------
+
+Added
+- A file converter, as an optional collection tab ("converter"). It's off until you switch it
+  on in Settings → Display → Collection tabs. It makes copies of songs, or of the sound of
+  videos, in another format. The originals stay as they are, and the copies keep their tags
+  and cover. Add files with the buttons, by dragging them onto the page, or with Convert… on a
+  song's menu (shown while the tab is on). The copies go next to each original or into a folder
+  you choose. An existing file is never overwritten: the copy becomes "name (2)" instead.
+  Windows uses the encoders built into Windows: MP3, AAC/M4A, WMA, FLAC and WAV. Mac/Linux uses
+  VLC: MP3, AAC/M4A, Ogg Vorbis, Opus, FLAC and WAV. A file that is stopped or fails partway
+  leaves nothing behind.
+
 1.0.14 — 2026-11-29
 ------------------
 

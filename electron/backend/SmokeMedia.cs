@@ -68,6 +68,13 @@ public static partial class Api
             await App.RefreshCollectionAsync();
             return new { copy, tracks = Lib.Tracks.Count };
         });
+        // a file that looks like a song by its name but isn't one (the converter must fail on it)
+        Rpc.On("smoke.writeBad", p =>
+        {
+            var file = Path.Combine(Path.GetTempPath(), "phoenix-smoke-" + p.Str("name"));
+            File.WriteAllText(file, "this is not sound, only text that pretends to be");
+            return file;
+        });
         Rpc.On("smoke.deleteFile", p => { File.Delete(p.Str("path")); return !File.Exists(p.Str("path")); });
         Rpc.On("smoke.playback", p => new
         {
@@ -112,6 +119,13 @@ public static partial class Api
         // a translation remembered in the library, as if the service had answered before
         Rpc.On("smoke.translation", p => { Lib.Db.SaveTranslation(S.TranslateTo, p.Str("text"), p.Str("result")); Halcyon.Services.Translator.Reset(); Halcyon.Services.Translator.Attach(Lib.Db); return true; });
         Rpc.On("smoke.exists", p => File.Exists(p.Str("path")));
+        // what a file's tags say (the converter's copies)
+        Rpc.On("smoke.tags", p =>
+        {
+            using var f = TagLib.File.Create(p.Str("path"));
+            return new { title = f.Tag.Title ?? "", artist = f.Tag.FirstPerformer ?? "", album = f.Tag.Album ?? "", pictures = f.Tag.Pictures.Length, seconds = f.Properties.Duration.TotalSeconds };
+        });
+        Rpc.On("smoke.files", p => Directory.Exists(p.Str("path")) ? Directory.GetFiles(p.Str("path")).Select(Path.GetFileName).ToList() : new List<string?>());
         Rpc.On("smoke.settings", _ => new { views = S.Views, tabsOff = S.TabsOff, speeds = S.Speeds, stations = Lib.Stations.Count });
         // a large uncompressed clip for measuring how fast frames reach the window (about 6 MB a frame at 1080p)
         Rpc.On("smoke.bigVideo", async p =>

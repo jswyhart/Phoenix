@@ -10,6 +10,9 @@ export interface Host {
   openExternal(url: string): Promise<void>;
   saveFile(title: string, name: string, filters: { name: string; extensions: string[] }[]): Promise<string | null>;
   openFile(title: string, filters: { name: string; extensions: string[] }[]): Promise<string | null>;
+  openFiles(title: string, filters: { name: string; extensions: string[] }[]): Promise<string[]>;
+  /** Where a file dragged in from Finder or the file manager is ("" for one that isn't a file on disk). */
+  pathOf(file: File): string;
   relaunch(): Promise<void>;
   quit(): Promise<void>;
   trash(path: string): Promise<boolean>;

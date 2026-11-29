@@ -11,7 +11,7 @@ namespace Halcyon.UI;
 
 public partial class MainWindow : Window
 {
-    static readonly string[] CollectionPages = { "music", "videos", "pictures", "podcasts", "books", "playlists", "radio", "disc", "phone", "mixview" };
+    static readonly string[] CollectionPages = { "music", "videos", "pictures", "podcasts", "books", "playlists", "radio", "converter", "disc", "phone", "mixview" };
     readonly Dictionary<string, FrameworkElement> _pages = new();
     readonly Stack<string> _back = new();
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -427,6 +427,7 @@ public partial class MainWindow : Window
         "stats" => new StatsView(),
         "radio" => new RadioView(),
         "care" => new CareView(),
+        "converter" => new ConvertView(),
         "mixview" => new MixviewPage(),
         _ when page.StartsWith("web:") && WebServices.Find(page[4..]) is { } service => HookWeb(new WebServiceView(service)),
         _ when page.StartsWith("tab:") => new CustomTabView(page),
@@ -444,7 +445,7 @@ public partial class MainWindow : Window
         _page = page;
         var web = page.StartsWith("web:") ? WebServices.Find(page[4..]) : null;
         if (page.StartsWith("web:") && (web == null || !WebServices.IsOn(web))) { page = "music"; web = null; }
-        if (Settings.Tabs.Contains(page) && !App.Settings.TabOn(page)) page = FirstTab;   // a tab that is switched off
+        if (Settings.AllTabs.Contains(page) && !App.Settings.TabOn(page)) page = FirstTab;   // a tab that is switched off
         if (page.StartsWith("tab:") && App.Settings.CustomTabs.All(t => t.Page != page)) page = FirstTab;   // a tab of your own that was removed
         _page = page;
         var isColl = CollectionPages.Contains(page) || web != null || page.StartsWith("tab:");
@@ -464,7 +465,7 @@ public partial class MainWindow : Window
     void NavBig_Click(object sender, RoutedEventArgs e)
     {
         var tag = (string)((FrameworkElement)sender).Tag;
-        Navigate(tag == "collection" ? (Settings.Tabs.Contains(_collPage) && !App.Settings.TabOn(_collPage) ? FirstTab : _collPage) : tag);
+        Navigate(tag == "collection" ? (Settings.AllTabs.Contains(_collPage) && !App.Settings.TabOn(_collPage) ? FirstTab : _collPage) : tag);
     }
 
     void Logo_Click(object sender, RoutedEventArgs e) => Navigate("quickplay");
@@ -727,17 +728,17 @@ public partial class MainWindow : Window
     /// </summary>
     public void ShowTabs()
     {
-        foreach (var tab in SubNav.Children.OfType<RadioButton>().Where(rb => rb.Tag is string t && Settings.Tabs.Contains(t)))
+        foreach (var tab in SubNav.Children.OfType<RadioButton>().Where(rb => rb.Tag is string t && Settings.AllTabs.Contains(t)))
             tab.Visibility = App.Settings.TabOn((string)tab.Tag) ? Visibility.Visible : Visibility.Collapsed;
-        if (Settings.Tabs.Contains(_collPage) && !App.Settings.TabOn(_collPage)) _collPage = FirstTab;
-        if (Settings.Tabs.Contains(_page) && !App.Settings.TabOn(_page)) Navigate(FirstTab);
+        if (Settings.AllTabs.Contains(_collPage) && !App.Settings.TabOn(_collPage)) _collPage = FirstTab;
+        if (Settings.AllTabs.Contains(_page) && !App.Settings.TabOn(_page)) Navigate(FirstTab);
         if (!App.Settings.TabOn("radio") && P.Current?.Station != null) P.Stop();
     }
 
     public void ShowRadioTab() => ShowTabs();
 
     /// <summary>The collection tabs on show right now, in order.</summary>
-    public List<string> TabsShown => SubNav.Children.OfType<RadioButton>().Where(rb => rb.Visibility == Visibility.Visible && rb.Tag is string t && Settings.Tabs.Contains(t)).Select(rb => (string)rb.Tag).ToList();
+    public List<string> TabsShown => SubNav.Children.OfType<RadioButton>().Where(rb => rb.Visibility == Visibility.Visible && rb.Tag is string t && Settings.AllTabs.Contains(t)).Select(rb => (string)rb.Tag).ToList();
 
     public bool RadioTabShown => NavRadio.Visibility == Visibility.Visible;
 

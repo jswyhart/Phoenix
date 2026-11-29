@@ -77,10 +77,11 @@ public partial class SettingsView
     void LoadTabs()
     {
         TabChecks.Children.Clear();
-        foreach (var tab in Settings.Tabs)
+        foreach (var tab in Settings.AllTabs)
         {
             var name = tab;
             var box = new CheckBox { Content = tab, IsChecked = S.TabOn(tab), Margin = new Thickness(0, 4, 26, 4), MinWidth = 96 };
+            if (Settings.OptionalTabs.Contains(tab)) box.ToolTip = "Off until you switch it on. The converter makes copies of songs and videos' sound in another format (MP3, AAC, WMA, FLAC or WAV).";
             box.Click += (_, _) => SetTab(name, box.IsChecked == true);
             TabChecks.Children.Add(box);
         }

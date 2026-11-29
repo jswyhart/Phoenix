@@ -737,13 +737,77 @@ public static partial class Smoke
         var refused = !settings.SetTab("videos", false);
         foreach (var tab in Settings.Tabs) settings.SetTab(tab, true);
         Check("every collection tab can be switched off in settings (all but the last one), and comes back",
-            allTabs.SequenceEqual(Settings.Tabs) && settings.TabBoxes.Count == Settings.Tabs.Length && hidden.SequenceEqual(Settings.Tabs.Where(t => t is not ("books" or "pictures"))) && leftBooks && stayedOut
+            allTabs.SequenceEqual(Settings.Tabs) && settings.TabBoxes.Count == Settings.AllTabs.Count() && hidden.SequenceEqual(Settings.Tabs.Where(t => t is not ("books" or "pictures"))) && leftBooks && stayedOut
             && lastOne.SequenceEqual(new[] { "videos" }) && refused && win.TabsShown.SequenceEqual(Settings.Tabs) && S.TabsOff.Count == 0,
             $"shown: {string.Join(", ", allTabs)}; with two off: {string.Join(", ", hidden)}; last one left: {string.Join(", ", lastOne)}");
         win.Navigate("settings");
         settings.ShowCategory("software", "Display");
         await Task.Delay(200);
         await Shot("38-settings-tabs");
+
+        // ---------- the converter: an optional tab, off until switched on ----------
+        {
+            var offAtFirst = !S.TabOn("converter") && !win.TabsShown.Contains("converter");
+            settings.SetTab("converter", true);
+            var shownNow = win.TabsShown.LastOrDefault() == "converter";
+            var outDir = Path.Combine(work, "converted");
+            S.ConvertFolder = outDir;
+            win.Navigate("converter");
+            var conv = win.Page<ConvertView>("converter");
+            var bad = Path.Combine(work, "not-sound.mp3");
+            File.WriteAllText(bad, "this is not an mp3");
+            // a WAV to FLAC first, then the FLAC (tagged) to MP3, AAC and WAV: the tags and the cover go along
+            S.ConvertFormat = 4;
+            conv.Add(new[] { tone, bad, Path.Combine(work, "nothing.txt") });
+            var queued = conv.Jobs.Count;
+            await conv.RunAsync();
+            var flac = conv.Jobs[0].Target;
+            var flacOk = conv.Jobs[0].State == "done" && File.Exists(flac) && Path.GetExtension(flac) == ".flac" && Path.GetDirectoryName(flac) == outDir;
+            var badFailed = conv.Jobs[1].State == "failed" && !Directory.EnumerateFiles(outDir, "not-sound*").Any();
+            using (var tf = TagLib.File.Create(flac))
+            {
+                tf.Tag.Title = "Converted"; tf.Tag.Performers = new[] { "Smoke Artist" }; tf.Tag.Album = "Smoke Album"; tf.Tag.Track = 7;
+                tf.Tag.Pictures = new TagLib.IPicture[] { new TagLib.Picture(new TagLib.ByteVector(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))) { Type = TagLib.PictureType.FrontCover, MimeType = "image/png" } };
+                tf.Save();
+            }
+            double toneSeconds;
+            using (var tw = new NAudio.Wave.WaveFileReader(tone)) toneSeconds = tw.TotalTime.TotalSeconds;
+            var results = new List<string>();
+            var allGood = true;
+            foreach (var f in new[] { 0, 1, 3 })
+            {
+                S.ConvertFormat = f;
+                conv.Clear();
+                conv.Add(new[] { flac });
+                await conv.RunAsync();
+                var j = conv.Jobs[0];
+                using var tf = TagLib.File.Create(j.Target);
+                var ok = j.State == "done" && Path.GetExtension(j.Target) == Converter.Extension(f) && Math.Abs(tf.Properties.Duration.TotalSeconds - toneSeconds) < 0.3
+                    && tf.Tag.Title == "Converted" && tf.Tag.FirstPerformer == "Smoke Artist" && tf.Tag.Album == "Smoke Album" && tf.Tag.Track == 7 && (f == 3 || tf.Tag.Pictures.Length == 1);
+                allGood &= ok;
+                results.Add($"{Converter.Name(f)}: {j.State} {j.Message} {tf.Properties.Duration.TotalSeconds:0.0}s \"{tf.Tag.Title}\" {tf.Tag.Pictures.Length} cover");
+            }
+            // the same file again isn't overwritten: the copy gets "(2)"
+            S.ConvertFormat = 0;
+            conv.Clear();
+            conv.Add(new[] { flac });
+            await conv.RunAsync();
+            var second = Path.GetFileName(conv.Jobs[0].Target);
+            var leftovers = Directory.EnumerateFiles(outDir, "*.converting.*").Count() + Directory.EnumerateFiles(Path.GetTempPath(), "phoenix-convert-*.wav").Count();
+            await Shot("39-converter");
+            // next to the originals when no folder is chosen
+            S.ConvertFolder = "";
+            conv.Clear();
+            conv.Add(new[] { flac });
+            await conv.RunAsync();
+            var beside = Path.GetDirectoryName(conv.Jobs[0].Target) == outDir && Path.GetFileName(conv.Jobs[0].Target) == "loud (3).mp3";
+            conv.Clear();
+            settings.SetTab("converter", false);
+            var goneAgain = !win.TabsShown.Contains("converter") && win.CurrentPage != "converter";
+            Check("the converter is an optional tab (off at first), converts to FLAC, MP3, AAC and WAV with the tags and cover, never overwrites, and leaves nothing behind",
+                offAtFirst && shownNow && queued == 2 && flacOk && badFailed && allGood && second == "loud (2).mp3" && leftovers == 0 && beside && goneAgain,
+                $"off at first {offAtFirst}, shown {shownNow}, added {queued}, flac {flacOk}, bad one failed {badFailed}; {string.Join("; ", results)}; again: {second}; leftovers {leftovers}; beside {beside}; gone {goneAgain}");
+        }
 
         // ---------- streaming services anywhere, and tabs of your own ----------
         var youtube = WebServices.Find("youtube")!;

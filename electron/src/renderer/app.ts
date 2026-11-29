@@ -12,6 +12,7 @@ function silentWav(): string {
 }
 import { booksPage } from "./books";
 import { carePage } from "./care";
+import { convertPage, installConvertMenu } from "./convert";
 import { mixviewPage, MixviewPage } from "./mixview";
 import { menuHooks } from "./songs";
 import { installDialogs } from "./dialogs";
@@ -39,6 +40,7 @@ import { art, artUrl, bumpArt, h, icon, iconBtn, MenuEntry, menuAt, message, set
 const makers: Record<string, () => Page> = {
   quickplay: quickplayPage, music: musicPage, videos: videosPage, pictures: picturesPage, podcasts: podcastsPage,
   books: booksPage, playlists: playlistsPage, radio: radioPage, phone: phonePage, search: searchPage, settings: settingsPage, stats: statsPage, care: carePage, mixview: mixviewPage,
+  converter: convertPage,
 };
 
 async function start() {
@@ -441,6 +443,7 @@ async function start() {
 
   installPlaylistMenu();
   installPhoneMenu();
+  installConvertMenu(navigate);
   installDialogs();
   installTools();
   menuHooks.mixview = (key, artist) => { navigate("mixview"); void get<MixviewPage>("mixview").show(key, artist); };

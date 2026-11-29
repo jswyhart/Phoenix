@@ -162,6 +162,8 @@ public static class Menus
         if (album != null) m.Items.Add(Item("Find album info…", () => new DiscogsDialog(album).ShowDialog()));
         if (album != null) m.Items.Add(Item("Mixview", () => MixviewPage.Open(album, album.Artist)));
         if (tracks.Count == 1 && tracks[0].IsLocal && Metadata.CanIdentify) m.Items.Add(Item("Identify by sound…", () => Identify(tracks[0])));
+        if (App.Settings.ConverterTab && tracks.Any(t => t.IsLocal))
+            m.Items.Add(Item(tracks.Count == 1 ? "Convert…" : $"Convert {tracks.Count} songs…", () => ConvertView.Send(tracks)));
         if (tracks.Count == 1 && tracks[0].IsLocal)
             m.Items.Add(Item("Show in File Explorer", () => Process.Start("explorer.exe", $"/select,\"{tracks[0].SourceId}\"")));
         return m;

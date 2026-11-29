@@ -47,10 +47,18 @@ public class Settings
     /// <summary>The sections of the collection that can be switched off, in the order they are shown.</summary>
     public static readonly string[] Tabs = { "music", "videos", "pictures", "podcasts", "books", "playlists", "radio" };
     public List<string> TabsOff { get; set; } = new();
-    public bool TabOn(string tab) => !TabsOff.Contains(tab);
+    /// <summary>Tabs that stay hidden until you switch them on: the file converter (Windows, Mac and Linux).</summary>
+    public static readonly string[] OptionalTabs = { "converter" };
+    /// <summary>Every tab settings can switch on or off, in the order they are shown.</summary>
+    public static IEnumerable<string> AllTabs => Tabs.Concat(OptionalTabs);
+    public bool ConverterTab { get; set; }
+    public string ConvertFormat { get; set; } = "mp3-320";   // a key of the converter's formats (Mac and Linux)
+    public string ConvertFolder { get; set; } = "";   // where converted files go; "" = next to each original
+    public bool TabOn(string tab) => tab == "converter" ? ConverterTab : !TabsOff.Contains(tab);
     /// <summary>Shows or hides a section. The last one left cannot be switched off (returns false).</summary>
     public bool SetTab(string tab, bool on)
     {
+        if (tab == "converter") { ConverterTab = on; return true; }   // optional: doesn't count towards the one that stays on
         if (on) { TabsOff.Remove(tab); return true; }
         if (TabsOff.Contains(tab)) return true;
         if (Tabs.Count(TabOn) <= 1) return false;

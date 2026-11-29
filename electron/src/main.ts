@@ -463,6 +463,10 @@ else {
       const r = await dialog.showOpenDialog(win!, { title: String(title ?? "Open"), properties: ["openFile"], filters: filterList(filters) });
       return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0];
     });
+    handle("phoenix:openFiles", async (title: unknown, filters: unknown) => {
+      const r = await dialog.showOpenDialog(win!, { title: String(title ?? "Open"), properties: ["openFile", "multiSelections"], filters: filterList(filters) });
+      return r.canceled ? [] : r.filePaths;
+    });
     handle("phoenix:quit", async () => { if (!smokeDir) await quit(0); });
     handle("phoenix:mini", (on: unknown) => showMini(!!on));
     handle("phoenix:tray", (on: unknown) => { trayOn = !!on; syncTray(); return !!tray; });

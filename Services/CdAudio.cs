@@ -109,8 +109,15 @@ public static class CdAudio
     public static void Encode(string wavPath, string outPath, int format)
     {
         if (format == 3 || format < 0 || format >= Formats.Length) { File.Copy(wavPath, outPath, true); return; }
-        MediaFoundationApi.Startup();
         using var reader = new WaveFileReader(wavPath);
+        Encode(reader, outPath, format);
+    }
+
+    /// <summary>Encodes PCM (16-bit) to the chosen format using the encoders built into Windows (the converter feeds it a stream that tells how far it has got).</summary>
+    public static void Encode(WaveStream reader, string outPath, int format)
+    {
+        if (format == 3 || format < 0 || format >= Formats.Length) { WaveFileWriter.CreateWaveFile(outPath, reader); return; }
+        MediaFoundationApi.Startup();
         switch (format)
         {
             case 0: MediaFoundationEncoder.EncodeToMp3(reader, outPath, 320000); break;

@@ -12,6 +12,7 @@ import type { VideosPage } from "./videos";
 import { remote, WebServicePage } from "./web";
 import { applyTheme, currentTheme, designTheme, problems, ThemeShape } from "./themes";
 import type { CarePage } from "./care";
+import type { ConvertPage, ConvertState } from "./convert";
 import { albumMenu } from "./songs";
 import { cleanUp, fromFileName, tagEditor, titleCase } from "./tools";
 import { loadTranslation, tr } from "./translate";
@@ -196,7 +197,7 @@ export async function runExtras(check: Check, shot: Shot, settle: Settle, until:
   settings.showCategory("software", "Display");
   await settle(300);
   const tabBoxes = [...document.querySelectorAll<HTMLElement>("label.check[data-tab]")].filter(visible);
-  check("settings: display lists the collection tabs to switch", tabBoxes.length === 7 && tabBoxes.every(t => t.querySelector("input")!.checked), `${tabBoxes.length}`);
+  check("settings: display lists the collection tabs to switch", tabBoxes.length === 8 && tabBoxes.every(t => t.querySelector("input")!.checked === (t.dataset.tab !== "converter")), `${tabBoxes.length}`);
   tabBoxes.find(t => t.dataset.tab === "books")!.querySelector("input")!.click();
   await until(() => !subTabs().includes("books"), 2000);
   check("unticking a tab in settings hides it", !subTabs().includes("books"), subTabs().join(","));
@@ -231,6 +232,7 @@ export async function runExtras(check: Check, shot: Shot, settle: Settle, until:
 
   await runStreaming(check, shot, settle, until);
   await runCare(check, shot, settle, songs);
+  await runConvert(check, shot, settle, until, songs);
   await runTools(check, shot, settle, songs);
   await runNow(check, shot, settle, until, songs);
   await runPlayback(check, shot, settle, until, songs);
@@ -698,6 +700,63 @@ async function runTools(check: Check, shot: Shot, settle: Settle, songs: Song[])
 }
 
 // ---------- library care and metadata ----------
+
+/** The converter: an optional tab, off at first; every format VLC offers, with the tags carried over. */
+async function runConvert(check: Check, shot: Shot, settle: Settle, until: Until, songs: Song[]) {
+  const offAtFirst = !subTabs().includes("converter");
+  shell.tabs = await call("tabs.set", { tab: "converter", on: true });
+  await settle(200);
+  const shownNow = subTabs()[subTabs().length - 1] === "converter";
+  const sep = host.platform === "win" ? "\\" : "/";
+  const out = host.smoke + sep + "converted";
+  const local = songs.find(s => s.local)!;
+  const source = (await call<string | null>("track.path", { id: local.id }))!;
+  const before = await call<{ title: string; artist: string; seconds: number }>("smoke.tags", { path: source });
+  shell.navigate("converter");
+  const page = shell.get<ConvertPage>("converter");
+  await settle(200);
+  await call("converter.set", { folder: out });
+  const results: string[] = [];
+  let allGood = true;
+  const formats = (await call<ConvertState>("converter.state")).formats;
+  for (const f of formats) {
+    await call("converter.set", { format: f.key });
+    await call("converter.clear");
+    await page.add([source]);
+    await call("converter.run");
+    await until(async () => !(await call<ConvertState>("converter.state")).busy, 30000);
+    const j = (await call<ConvertState>("converter.state")).jobs[0];
+    let ok = j?.state === "done";
+    let detail = j ? `${j.state} ${j.message}` : "no job";
+    if (ok) {
+      const t = await call<{ title: string; artist: string; seconds: number }>("smoke.tags", { path: j.target });
+      ok = t.title === before.title && t.artist === before.artist && Math.abs(t.seconds - before.seconds) < 0.5;
+      detail = `${j.targetName} ${t.seconds.toFixed(1)}s "${t.title}"`;
+    }
+    allGood &&= ok;
+    results.push(`${f.key}: ${detail}`);
+  }
+  await settle(200);
+  await shot("42-converter");
+  // a file that isn't sound fails, and leaves nothing behind
+  const bad = await call<string>("smoke.writeBad", { name: "not-sound.mp3" });
+  await call("converter.set", { format: "mp3-320" });
+  await call("converter.clear");
+  await page.add([bad]);
+  await call("converter.run");
+  await until(async () => !(await call<ConvertState>("converter.state")).busy, 30000);
+  const badJob = (await call<ConvertState>("converter.state")).jobs[0];
+  const files = await call<string[]>("smoke.files", { path: out });
+  const noLeftovers = !files.some(n => n.includes(".converting.") || n.startsWith("not-sound"));
+  await call("converter.clear");
+  await call("converter.set", { folder: "" });
+  shell.tabs = await call("tabs.set", { tab: "converter", on: false });
+  await settle(300);
+  const goneAgain = !subTabs().includes("converter") && shell.page !== "converter";
+  check("the converter is an optional tab (off at first) and makes copies in every format with the tags carried over",
+    offAtFirst && shownNow && allGood && badJob?.state === "failed" && noLeftovers && goneAgain,
+    `off at first ${offAtFirst}, shown ${shownNow}; ${results.join("; ")}; bad one ${badJob?.state} ${badJob?.message}; leftovers none ${noLeftovers}; gone ${goneAgain}`);
+}
 
 async function runCare(check: Check, shot: Shot, settle: Settle, songs: Song[]) {
   const made = await call<{ copy: string; tracks: number }>("smoke.copySong", { id: songs[0].id });

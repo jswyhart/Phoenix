@@ -345,6 +345,38 @@ public class VlcEngine : IMediaEngine, ISpeedEngine, IDisposable
         }
     }
 
+    /// <summary>
+    /// The file converter: VLC's own encoders turn <paramref name="source"/> (a song, or the sound of a video) into
+    /// <paramref name="dst"/>. <paramref name="transcode"/> names the codec and its settings ("acodec=mp3,ab=320"),
+    /// <paramref name="mux"/> the container. Progress goes from 0 to 1; the file is complete once this returns.
+    /// </summary>
+    public void Transcode(string source, string transcode, string mux, string dst, Action<double> progress, CancellationToken cancel)
+    {
+        var failed = false;
+        using (var media = Open(source))
+        {
+            media.AddOption($":sout=#transcode{{vcodec=none,scodec=none,{transcode}}}:std{{access=file,mux={mux},dst='{dst.Replace("'", "\\'")}'}}");
+            media.AddOption(":no-sout-video");
+            media.AddOption(":no-sout-spu");
+            media.AddOption(":no-sout-all");
+            using var mp = new MediaPlayer(media);
+            using var done = new ManualResetEventSlim();
+            mp.EndReached += (_, _) => done.Set();
+            mp.EncounteredError += (_, _) => { failed = true; done.Set(); };
+            mp.Play();
+            while (!done.Wait(250))
+            {
+                if (cancel.IsCancellationRequested) break;
+                progress(Math.Clamp(mp.Position, 0, 1));
+            }
+            // stopping closes the output, which is when containers like MP4 write their index
+            mp.Stop();
+        }
+        cancel.ThrowIfCancellationRequested();
+        if (failed) throw new InvalidDataException("VLC couldn't read or encode this file.");
+        progress(1);
+    }
+
     /// <summary>16-bit PCM from a WAV file, as -1..1.</summary>
     static float[] ReadWav(string file)
     {

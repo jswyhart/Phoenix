@@ -1,5 +1,5 @@
 // The only bridge between the page and the rest of the app. The page gets no Node and no Electron: just these calls.
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const smokeArg = process.argv.find(a => a.startsWith("--phoenix-smoke="));
 const platformArg = process.argv.find(a => a.startsWith("--phoenix-platform="));
@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld("phoenix", {
   /** Asks where to save a file (backups, OPML lists); null when cancelled. */
   saveFile: (title: string, name: string, filters: unknown): Promise<string | null> => ipcRenderer.invoke("phoenix:saveFile", title, name, filters),
   openFile: (title: string, filters: unknown): Promise<string | null> => ipcRenderer.invoke("phoenix:openFile", title, filters),
+  /** Asks for any number of files (the converter); empty when cancelled. */
+  openFiles: (title: string, filters: unknown): Promise<string[]> => ipcRenderer.invoke("phoenix:openFiles", title, filters),
+  pathOf: (file: File): string => { try { return webUtils.getPathForFile(file); } catch { return ""; } },
   /** Closes Phoenix and starts it again (after choosing a backup to restore, or to finish an update). */
   relaunch: (): Promise<void> => ipcRenderer.invoke("phoenix:relaunch"),
   /** Moves a file to the Trash / Recycle Bin; false if it couldn't be. */

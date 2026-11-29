@@ -55,6 +55,7 @@
                 <RadioButton Style="{StaticResource NavSection}" Content="books" GroupName="sub" Click="NavSub_Click" Tag="books"/>
                 <RadioButton Style="{StaticResource NavSection}" Content="playlists" GroupName="sub" Click="NavSub_Click" Tag="playlists"/>
                 <RadioButton x:Name="NavRadio" Style="{StaticResource NavSection}" Content="radio" GroupName="sub" Click="NavSub_Click" Tag="radio"/>
+                <RadioButton Style="{StaticResource NavSection}" Content="converter" GroupName="sub" Click="NavSub_Click" Tag="converter" Visibility="Collapsed"/>
             </StackPanel>
         </Grid>
         <!-- the pink tab at the window edge marks the top navigation -->
