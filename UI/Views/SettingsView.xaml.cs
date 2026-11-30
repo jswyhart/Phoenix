@@ -467,7 +467,7 @@ public partial class SettingsView : UserControl
             PlexServers.ItemsSource = servers;
             PlexServers.Visibility = Visibility.Visible;
             PlexServers.SelectedIndex = 0;
-            PlexStatus.Text = "signed in — pick a server connection, then choose “connect & sync”";
+            PlexStatus.Text = servers.Count == 1 ? "signed in: choose “connect & sync”" : "signed in: pick a server, then choose “connect & sync”";
         }
         catch (Exception ex) { PlexStatus.Text = "sign-in failed: " + ex.Message; }
         finally { PlexSignInBtn.IsEnabled = true; }

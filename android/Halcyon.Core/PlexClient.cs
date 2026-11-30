@@ -4,9 +4,16 @@ using Halcyon.Core;
 
 namespace Halcyon.Services;
 
+/// <summary>
+/// A Plex Media Server on the account. <c>Uri</c> is the address that answered best when it was looked up (at home on
+/// the same network, else from outside, else through Plex's relay); <c>Connections</c> are all of its addresses, best first.
+/// </summary>
 public record PlexServer(string Name, string Uri, string Token)
 {
-    public override string ToString() => $"{Name}  —  {Uri}";
+    public List<string> Connections { get; init; } = new();
+    /// <summary>How the address in use reaches the server: "on this network", "from outside", "through Plex's relay", or "" when none answered.</summary>
+    public string Via { get; init; } = "";
+    public override string ToString() => Via == "" ? $"{Name}  (not answering right now)" : $"{Name}  ({Via})";
 }
 
 /// <summary>Reads music and video libraries from a Plex Media Server and builds stream URLs.</summary>
@@ -22,7 +29,7 @@ public class PlexClient
         var req = new HttpRequestMessage(method, url);
         req.Headers.TryAddWithoutValidation("Accept", "application/json");
         req.Headers.TryAddWithoutValidation("X-Plex-Client-Identifier", S.DeviceId);
-        req.Headers.TryAddWithoutValidation("X-Plex-Product", "Halcyon");
+        req.Headers.TryAddWithoutValidation("X-Plex-Product", "Phoenix");
         req.Headers.TryAddWithoutValidation("X-Plex-Version", "1.0.0");
         if (token is { Length: > 0 }) req.Headers.TryAddWithoutValidation("X-Plex-Token", token);
         return req;
@@ -44,25 +51,98 @@ public class PlexClient
     {
         var json = await SendAsync(Request(HttpMethod.Post, "https://plex.tv/api/v2/pins?strong=true", null));
         var code = json.S("code");
-        var url = $"https://app.plex.tv/auth#?clientID={S.DeviceId}&code={code}&context%5Bdevice%5D%5Bproduct%5D=Halcyon";
+        var url = $"https://app.plex.tv/auth#?clientID={S.DeviceId}&code={code}&context%5Bdevice%5D%5Bproduct%5D=Phoenix";
         return (json.L("id"), code, url);
     }
 
     public async Task<string> CheckPinAsync(long id) =>
         (await SendAsync(Request(HttpMethod.Get, $"https://plex.tv/api/v2/pins/{id}", null))).S("authToken");
 
+    List<PlexServer> _found = new();
+
+    /// <summary>
+    /// The account's servers, one entry each. A server has several addresses (on your own network, from outside,
+    /// through Plex's relay): each is tried, and the best one that answers is the one used.
+    /// </summary>
     public async Task<List<PlexServer>> GetServersAsync(string accountToken)
     {
         var json = await SendAsync(Request(HttpMethod.Get, "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", accountToken));
         var list = new List<PlexServer>();
         if (json.ValueKind != JsonValueKind.Array) return list;
-        foreach (var r in json.EnumerateArray().Where(r => r.S("provides").Contains("server")))
-            foreach (var c in r.A("connections").OrderByDescending(c => c.O("local").ValueKind == JsonValueKind.True))
-                list.Add(new PlexServer(r.S("name"), c.S("uri"), r.S("accessToken") != "" ? r.S("accessToken") : accountToken));
-        return list;
+        var looking = json.EnumerateArray().Where(r => r.S("provides").Contains("server")).Select(async r =>
+        {
+            var token = r.S("accessToken") != "" ? r.S("accessToken") : accountToken;
+            // best first: on this network, then from outside, then the relay (slow, and limited by Plex)
+            var all = r.A("connections").Where(c => c.S("uri") != "")
+                .OrderBy(c => c.O("relay").ValueKind == JsonValueKind.True ? 2 : c.O("local").ValueKind == JsonValueKind.True ? 0 : 1).ToList();
+            var uris = all.Select(c => c.S("uri")).Distinct().ToList();
+            var best = await FirstAnsweringAsync(uris, token);
+            var how = all.FirstOrDefault(c => c.S("uri") == best);
+            var via = best == "" ? "" : how.O("relay").ValueKind == JsonValueKind.True ? "through Plex's relay" : how.O("local").ValueKind == JsonValueKind.True ? "on this network" : "from outside";
+            return new PlexServer(r.S("name"), best != "" ? best : uris.FirstOrDefault() ?? "", token) { Connections = uris, Via = via };
+        }).ToList();
+        foreach (var s in await Task.WhenAll(looking)) if (s.Uri != "") list.Add(s);
+        // the ones that answer come first
+        _found = list.OrderBy(s => s.Via == "" ? 1 : 0).ToList();
+        return _found;
     }
 
-    public async Task TestAsync() => await GetAsync("/identity");
+    /// <summary>Asks every address at once who the server is; the first in the list (the best) that answers wins. "" when none does.</summary>
+    async Task<string> FirstAnsweringAsync(IReadOnlyList<string> uris, string token)
+    {
+        async Task<bool> Answers(string uri)
+        {
+            try
+            {
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var res = await _http.SendAsync(Request(HttpMethod.Get, uri.TrimEnd('/') + "/identity", token), stop.Token);
+                return res.IsSuccessStatusCode;
+            }
+            catch { return false; }
+        }
+        var asked = uris.Select(Answers).ToList();
+        for (var i = 0; i < asked.Count; i++) if (await asked[i]) return uris[i];
+        return "";
+    }
+
+    DateTime _checked = DateTime.MinValue;
+
+    /// <summary>
+    /// Makes sure the address in use still answers, and moves to another of the server's addresses when it doesn't
+    /// (the phone left home, or came back): at home the server is reached directly, away from home from outside or
+    /// through Plex's relay. Returns whether the address changed. Cheap to call often: it looks at most once a minute
+    /// unless <paramref name="now"/> is set.
+    /// </summary>
+    public async Task<bool> ReconnectAsync(bool now = false)
+    {
+        if (!IsConnected || S.PlexConnections.Count == 0) return false;
+        if (!now && DateTime.UtcNow - _checked < TimeSpan.FromSeconds(60)) return false;
+        _checked = DateTime.UtcNow;
+        var best = await FirstAnsweringAsync(S.PlexConnections, S.PlexToken);
+        if (best == "" || best == S.PlexUrl) return false;
+        AppLog.Info("plex: the server is now reached another way");
+        S.PlexUrl = best;
+        try { if (!App.Testing) S.Save(); } catch { }
+        return true;
+    }
+
+    /// <summary>A playing address was refused or didn't answer: the next <see cref="ReconnectAsync"/> looks again straight away.</summary>
+    public void Doubt() => _checked = DateTime.MinValue;
+
+    /// <summary>Where a song or video plays from, after making sure the server's address in use still answers.</summary>
+    public async Task<string> ResolveAsync(string partKey)
+    {
+        try { await ReconnectAsync(); } catch { }
+        return PartUrl(partKey);
+    }
+
+    /// <summary>Checks the server answers. Its other addresses (from the sign-in) are remembered for when this one stops answering.</summary>
+    public async Task TestAsync()
+    {
+        await GetAsync("/identity");
+        S.PlexConnections = _found.FirstOrDefault(s => s.Connections.Contains(S.PlexUrl))?.Connections.ToList() ?? new();
+        _checked = DateTime.UtcNow;
+    }
 
     // ---- library ----
 

@@ -5,6 +5,23 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+1.0.17 — 2026-11-29
+------------------
+
+Fixed
+- Plex: Phoenix now moves between the server's addresses by itself. A Plex server has several
+  (on your own network, from outside, and through Plex's relay). Before, Phoenix kept the one
+  picked at sign-in, so a phone signed in at home couldn't play anything once it left the
+  house, and the other way round. Now each song or video starts from whichever address
+  answers, checked at most once a minute and again straight after a song fails. A sync does
+  the same first. Servers signed in to before this version need signing in once more.
+- Plex sign-in shows one line per server instead of every address of it, and says how it is
+  reached. Phoenix tries the addresses itself and uses the best one that answers. Android
+  connects straight away when the account has one server.
+- Android: Plex's sign-in page called the app "Halcyon"; it says Phoenix now.
+- Android: when a server refuses a song, the message says so in words with the server's
+  answer (for example "the server refused it (403)") instead of ERROR_CODE_IO_BAD_HTTP_STATUS.
+
 1.0.16 — 2026-11-29
 ------------------
 

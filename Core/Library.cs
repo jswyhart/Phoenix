@@ -352,6 +352,7 @@ public partial class Library
             if (App.Plex.IsConnected)
                 try
                 {
+                    await App.Plex.ReconnectAsync(now: true);   // the address that answers from where this is now
                     var (tracks, videos) = await App.Plex.FetchAsync(status);
                     await ReplaceSourceAsync("plex", tracks, videos);
                     status("");

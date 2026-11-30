@@ -156,7 +156,27 @@ public class ExoEngine : Java.Lang.Object, IMediaEngine, ISpeedEngine, IPausingE
         if (reason is 2 or 3 or 4 or 6) PlayingChanged?.Invoke(playWhenReady);
     }
 
-    public void OnPlayerError(PlaybackException? error) => Failed?.Invoke(error?.ErrorCodeName ?? error?.Message ?? "playback error");
+    public void OnPlayerError(PlaybackException? error) => Failed?.Invoke(Explain(error));
+
+    /// <summary>What went wrong, in words: a server's refusal with its number (the logs keep ExoPlayer's own name for it too).</summary>
+    static string Explain(PlaybackException? error)
+    {
+        var name = error?.ErrorCodeName ?? error?.Message ?? "playback error";
+        for (Java.Lang.Throwable? cause = error?.Cause; cause != null; cause = cause.Cause)
+            if (cause is AndroidX.Media3.DataSource.HttpDataSourceInvalidResponseCodeException http)
+                return http.ResponseCode switch
+                {
+                    401 or 403 => $"the server refused it ({http.ResponseCode}): sign in to it again in settings",
+                    404 => "the server no longer has this file (404): sync again in settings",
+                    503 => "the server is busy or can't be reached that way (503)",
+                    _ => $"the server answered {http.ResponseCode}"
+                };
+        return name switch
+        {
+            "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED" or "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT" => "the server didn't answer",
+            _ => name
+        };
+    }
 
     public void OnVideoSizeChanged(VideoSize? videoSize)
     {

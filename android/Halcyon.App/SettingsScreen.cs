@@ -170,7 +170,9 @@ public static class SettingsScreen
                 if (token == "") { Ui.Alert(a, "Plex sign-in timed out. Try again."); return; }
                 var servers = await App.Plex.GetServersAsync(token);
                 if (servers.Count == 0) { Ui.Alert(a, "No Plex servers were found on that account."); return; }
-                Ui.Menu(a, "Choose a server", servers.Select(s => (s.ToString(), (Action)(() => _ = UsePlexServer(s.Uri, s.Token)))).ToArray());
+                // one server: straight in. Phoenix has already found which of its addresses answers from here.
+                if (servers.Count == 1) await UsePlexServer(servers[0].Uri, servers[0].Token);
+                else Ui.Menu(a, "Choose a server", servers.Select(s => (s.ToString(), (Action)(() => _ = UsePlexServer(s.Uri, s.Token)))).ToArray());
             }
             catch (Exception ex) { note = ""; page.Reload(); Ui.Alert(a, "Plex sign-in failed.\n\n" + ex.Message); }
         }

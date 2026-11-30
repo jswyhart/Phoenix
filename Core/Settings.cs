@@ -150,6 +150,8 @@ public class Settings
     public string JellyfinUser { get; set; } = "";
     public string JellyfinUserId { get; set; } = "";
     public string PlexUrl { get; set; } = "";
+    /// <summary>Every address of the Plex server signed in to (on your network, from outside, the relay), best first: Phoenix moves between them as they stop and start answering.</summary>
+    public List<string> PlexConnections { get; set; } = new();
 
     // Secrets are stored encrypted for the current Windows user (DPAPI).
     public string DiscogsTokenEnc { get; set; } = "";

@@ -286,6 +286,51 @@ Check(Session(App.Jellyfin.HlsUrl("abc", "h264")) != Session(hls), "HLS URLs get
 App.Settings.JellyfinToken = "";
 
 // ------------------------------------------------------------------
+Section("plex: moves to an address of the server that answers");
+{
+    // a pretend server: one address that answers, and one that nobody is at (as when the phone has left home)
+    var plex = new System.Net.HttpListener();
+    var plexPort = 19000 + Random.Shared.Next(900);
+    plex.Prefixes.Add($"http://127.0.0.1:{plexPort}/");
+    plex.Start();
+    var asked = 0;
+    _ = Task.Run(async () =>
+    {
+        while (plex.IsListening)
+            try
+            {
+                var ctx = await plex.GetContextAsync();
+                asked++;
+                ctx.Response.StatusCode = ctx.Request.Url!.AbsolutePath == "/identity" && ctx.Request.Headers["X-Plex-Token"] == "plextok" ? 200 : 401;
+                ctx.Response.OutputStream.Write("{}"u8);
+                ctx.Response.Close();
+            }
+            catch { }
+    });
+    string home = "http://127.0.0.1:9", away = $"http://127.0.0.1:{plexPort}";
+    var S2 = App.Settings;
+    S2.PlexUrl = home; S2.PlexToken = "plextok"; S2.PlexConnections = new() { home, away };
+    var plexMoved = await App.Plex.ReconnectAsync(now: true);
+    Check(plexMoved && S2.PlexUrl == away, "the address that stopped answering is left for one that answers: " + S2.PlexUrl);
+    var askedBefore = asked;
+    var lookedAgain = await App.Plex.ReconnectAsync();
+    Check(!lookedAgain && asked == askedBefore, "it isn't looked up again within the minute");
+    var plexPlays = await App.Plex.ResolveAsync("/library/parts/7/file.mp3");
+    Check(plexPlays == $"{away}/library/parts/7/file.mp3?X-Plex-Token=plextok", "a song plays from the address in use");
+    App.Plex.Doubt();
+    S2.PlexUrl = home;
+    plexPlays = await App.Plex.ResolveAsync("/library/parts/7/file.mp3");
+    Check(plexPlays.StartsWith(away) && asked > askedBefore, "after a song fails, the next one looks again and finds it");
+    var plexSong = Player.From(new Track { Source = "plex", SourceId = "p1", Location = "/library/parts/7/file.mp3", Title = "From Plex" });
+    Check(plexSong.Resolve != null && (await plexSong.Resolve()).StartsWith(away), "plex songs find their address as they start");
+    S2.PlexConnections = new() { home };
+    S2.PlexUrl = home;
+    Check(!await App.Plex.ReconnectAsync(now: true) && S2.PlexUrl == home, "with nothing answering, the address is left as it was");
+    S2.PlexUrl = ""; S2.PlexToken = ""; S2.PlexConnections = new();
+    plex.Stop();
+}
+
+// ------------------------------------------------------------------
 Section("podcasts");
 var rss = """
     <?xml version="1.0"?>

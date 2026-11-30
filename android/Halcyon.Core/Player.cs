@@ -135,6 +135,9 @@ public class Player
             _ = DownloadFallbackAsync(cur, _gen, message);
             return;
         }
+        // a Plex song that wouldn't start: the server's address may have stopped answering (left home, or came back),
+        // so the next one looks for the address that does
+        if (cur.Track?.Source == "plex" || cur.Url.Contains("X-Plex-Token")) App.Plex.Doubt();
         Error?.Invoke($"can't play \"{cur.Title}\": {message}");
         if (++_failStreak < 3 && Queue.Count > 1) Next(auto: true); else Stop();
     }
@@ -577,7 +580,9 @@ public class Player
         Title = t.Title, Subtitle = t.Artist, Album = t.Album, ArtPath = t.ArtPath, DurationMs = t.DurationMs, Track = t,
         Url = t.Source switch { "jellyfin" => JellyfinClient.IsDirect(t.Location) ? App.Jellyfin.AudioUrl(t.Location) : "", "plex" => App.Plex.PartUrl(t.Location), "pc" => SyncClient.StreamUrl(t.Location), _ => t.Location },
         // A converted stream gets a fresh server session each time it starts.
-        Resolve = t.Source == "jellyfin" && !JellyfinClient.IsDirect(t.Location) ? () => Task.FromResult(App.Jellyfin.AudioUrl(t.Location)) : null,
+        // Plex: the server's address that answers right now (at home, from outside, or the relay).
+        Resolve = t.Source == "jellyfin" && !JellyfinClient.IsDirect(t.Location) ? () => Task.FromResult(App.Jellyfin.AudioUrl(t.Location))
+            : t.Source == "plex" ? () => App.Plex.ResolveAsync(t.Location) : null,
         SeekUrl = t.Source == "jellyfin" && !JellyfinClient.IsDirect(t.Location) ? ms => App.Jellyfin.AudioUrl(t.Location, ms) : null
     };
 
@@ -589,6 +594,7 @@ public class Player
             Subtitle = v.Kind == "episode" ? Fmt.Join(v.Series, v.EpisodeCode) : v.Year > 0 ? v.Year.ToString() : "",
             Url = v.Source switch { "plex" => App.Plex.PartUrl(v.Location), "jellyfin" => "", _ => v.Location }
         };
+        if (v.Source == "plex") item.Resolve = () => App.Plex.ResolveAsync(v.Location);
         if (v.Source == "jellyfin")
         {
             // Original file when the phone can decode it, otherwise the server's HLS conversion (seekable in place).

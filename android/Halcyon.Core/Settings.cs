@@ -148,6 +148,8 @@ public class Settings
     public string JellyfinUser { get; set; } = "";
     public string JellyfinUserId { get; set; } = "";
     public string PlexUrl { get; set; } = "";
+    /// <summary>Every address of the Plex server signed in to (on your network, from outside, the relay), best first: Phoenix moves between them as they stop and start answering.</summary>
+    public List<string> PlexConnections { get; set; } = new();
     /// <summary>Pick up where you left off: the queue, the song and the place in it are put back (paused) at start.</summary>
     public bool ResumeOnStart { get; set; } = true;
     public List<long> ResumeTracks { get; set; } = new();
