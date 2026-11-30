@@ -105,6 +105,44 @@ public static class HomeScreen
                 Title = "this phone's settings…", Sub = "brightness, when the screen turns off, the lock screen, volumes, storage",
                 Click = () => a.Push(PhonePage(a))
             });
+        if (On)
+        {
+            rows.Add(Row.Caption("ANDROID'S OWN PULL-DOWN AND APP SWITCHER"));
+            var owner = LockDown.Owner(a);
+            if (owner)
+            {
+                rows.Add(new Row
+                {
+                    Title = "lock the phone down to Phoenix", Trail = LockDown.Wanted(a) ? "on" : "off",
+                    Sub = "Android's status bar, pull-down, notifications and app switcher are switched off in every app; Phoenix's take their place",
+                    Click = () => { LockDown.SetWanted(a, !LockDown.Wanted(a)); LockDown.Apply(a); page.Reload(); }
+                });
+                rows.Add(new Row
+                {
+                    Title = "hand the phone back to Android…", Sub = "Phoenix stops being the phone's device owner; needed before it can be uninstalled",
+                    Click = () => Ui.Confirm(a, "Hand the phone back to Android?\n\nPhoenix stops being its device owner, and Android's own pull-down and app switcher come back. " +
+                                                "Making Phoenix the device owner again needs a freshly reset phone and a computer.", "Hand back", () => { LockDown.GiveUp(a); page.Reload(); })
+                });
+            }
+            else
+            {
+                rows.Add(new Row
+                {
+                    Title = "keep them out of the way", Trail = Guard.Live ? "on" : "off",
+                    Sub = Guard.Live
+                        ? "Android's pull-down is closed when it opens over Phoenix, and its app switcher gives way to Phoenix's “apps”"
+                        : "switch Phoenix on under Android's Accessibility settings (installed apps). It is only told which screen is in front; it can't read the screen.",
+                    Click = () => Start(a, new Intent(Android.Provider.Settings.ActionAccessibilitySettings))
+                });
+                rows.Add(new Row
+                {
+                    Title = "lock the phone down to Phoenix…", Sub = "switches Android's own off entirely, in every app. For a freshly reset phone, set up once from a computer.",
+                    Click = () => Ui.Alert(a, "This makes Phoenix the phone's “device owner”, which lets it switch off Android's status bar, pull-down, notifications and app switcher everywhere.\n\n" +
+                                              "Android only allows it on a phone with no accounts signed in (a freshly reset one). With USB debugging on, connect the phone to a computer and run:\n\n" +
+                                              LockDown.SetUpCommand + "\n\nThen open this page again. It can be undone here afterwards.")
+                });
+            }
+        }
         rows.Add(Row.Note("To go back to the phone's usual home screen, switch this off. Nothing else about Phoenix changes: " +
                           "the collection, sync and settings are the same either way."));
     }
@@ -360,6 +398,9 @@ public static class HomeScreen
         _appsAt = System.Environment.TickCount64;
         return _apps;
     }
+    /// <summary>The packages of every app that can be opened from the home screen.</summary>
+    public static IEnumerable<string> Packages(Context c) => Apps(c).Select(x => x.Component.PackageName!).Distinct();
+
     static List<(string Label, ComponentName Component)>? _apps;
     static long _appsAt;
 

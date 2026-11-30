@@ -279,6 +279,14 @@ public class Page : LinearLayout
             _back = Ui.Icon(a, IconKind.Back, Th.Fg, 22, a.Pop, 12);
             var head = Ui.RowOf(a, _back, _title);
             head.SetPadding(Th.Dp(2), Th.Dp(2), 0, 0);
+            // on a phone the bar with the search button is only on the menu, so every page carries one of its own
+            if (!Th.Wide && !title.Equals("search", StringComparison.OrdinalIgnoreCase))
+            {
+                _title.LayoutParameters = Ui.Weight();
+                var find = Ui.Icon(a, IconKind.Search, Th.Fg, 20, () => a.Push(Screens.Search(a)), 11);
+                find.ContentDescription = "search";
+                head.AddView(find);
+            }
             AddView(head, Ui.Fill());
         }
         _subtitle = Ui.Text(a, "", 13, Th.FgDim);
@@ -483,6 +491,7 @@ public class Page : LinearLayout
             _gridAdapter.Set(c.Rows);
         }
         else if (!cols) _listAdapter.Set(c.Rows);
+        _list.VerticalScrollBarEnabled = !c.Rows.Any(r => r.Kind == RowKind.Menu);   // the home menu scrolls without a bar beside it
         _empty.Text = c.Empty;
         _empty.Visibility = c.Rows.Count == 0 && c.Empty != "" ? ViewStates.Visible : ViewStates.Gone;
     }

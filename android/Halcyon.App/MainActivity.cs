@@ -14,7 +14,7 @@ public class MainActivity : Activity
     static List<string> Pivots => new[] { "quickplay" }.Concat(Settings.Tabs.Where(App.Settings.TabOn))
         .Concat(HomeScreen.On ? new[] { "apps" } : Array.Empty<string>()).Append("settings").ToList();
     const int ReqMedia = 1, ReqAudio = 2, ReqBackup = 11, ReqRestore = 12, ReqLogs = 13;
-    public const int ReqHome = 14, ReqConnections = 15;
+    public const int ReqHome = 14, ReqConnections = 15, ReqCamera = 16;
     /// <summary>The Phoenix screens that exist now: one, except for a moment when Phoenix becomes the home screen.</summary>
     static readonly List<MainActivity> Live = new();
 
@@ -36,6 +36,9 @@ public class MainActivity : Activity
     ShadeView? _shade;
     /// <summary>Phoenix's own lock screen, put up when the screen turns off (while Phoenix is the home screen).</summary>
     LockView? _lock;
+    /// <summary>Also only as the home screen: Phoenix's own volume display for the phone's volume buttons, and its code scanner.</summary>
+    VolumeHud? _hud;
+    ScannerView? _scanner;
     ScreenOffReceiver? _screenOff;
     float _downY = -1, _downX;
     BookReader _reader = null!;
@@ -118,8 +121,12 @@ public class MainActivity : Activity
             column.AddView(inner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
             root.AddView(column);
             root.AddView(_shade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            _scanner = new ScannerView(this);
+            root.AddView(_scanner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
             _lock = new LockView(this);
             root.AddView(_lock, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            _hud = new VolumeHud(this);
+            root.AddView(_hud, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top));
             _screenOff = new ScreenOffReceiver(ScreenWentOff);
             RegisterReceiver(_screenOff, new IntentFilter(Intent.ActionScreenOff));
             // With Android's bar hidden, the room it left at the top (beside the camera cut-out) is where Phoenix's own
@@ -131,7 +138,7 @@ public class MainActivity : Activity
                 Window.SetDecorFitsSystemWindows(false);
 #pragma warning restore CA1416
                 root.SetFitsSystemWindows(false);
-                root.SetOnApplyWindowInsetsListener(new TopInsets(root, _shade));
+                root.SetOnApplyWindowInsetsListener(new TopInsets(root, top => { _shade.SetTopRoom(top); _hud.SetTopRoom(top); _scanner.SetTopRoom(top); }));
             }
         }
         else root.AddView(inner);
@@ -337,6 +344,8 @@ public class MainActivity : Activity
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
+        // Android's app switcher was turned away (settings → home screen): Phoenix's own list of apps, the recent ones first
+        if (Guard.TakeSwitch() && _lock?.Locked != true) { CloseOverlays(); Navigate("apps"); return; }
         // Home pressed while Phoenix (as the home screen) is already in front: back to the menu, as a home screen does.
         // Coming back from another app, it is left where it was.
         if (intent?.HasCategory(Intent.CategoryHome) == true && HasWindowFocus) { CloseOverlays(); Navigate("home"); }
@@ -361,6 +370,9 @@ public class MainActivity : Activity
     {
         base.OnResume();
         _resumed = true;
+        // Android's app switcher was turned away and Phoenix came back without a new "home" request: its own list of apps
+        if (Guard.TakeSwitch() && _lock?.Locked != true) { CloseOverlays(); Navigate("apps"); }
+        if (_shade != null) LockDown.Apply(this);   // a phone handed over to Phoenix: Android's own bars and switcher stay off
         // come back to while the phone is still locked (Phoenix was restarted meanwhile): the lock screen, not the library
         if (_lock != null && !_lock.Locked && HomeScreen.LockOn(this) && GetSystemService(KeyguardService) is KeyguardManager { IsKeyguardLocked: true }) _lock.Show();
         if (_allFilesAsked && HasAllFilesAccess) { _allFilesAsked = false; _ = App.RefreshCollectionAsync(); }
@@ -375,6 +387,7 @@ public class MainActivity : Activity
     protected override void OnPause()
     {
         _resumed = false;
+        _scanner?.Close();   // the camera is let go of
         _remote.Pause();
         HalcyonApp.Main.RemoveCallbacks(_tick);
         P.SaveEpisodePosition();
@@ -466,14 +479,25 @@ public class MainActivity : Activity
         if (Pivots.Contains(pivot)) Push(Root(pivot));
     }
 
+    /// <summary>A page comes into view: it fades in while sliding a little way, from the right going forward and from the left going back.</summary>
+    static void Arrive(View page, int fromPx)
+    {
+        page.Animate()?.Cancel();
+        page.Alpha = 0;
+        page.TranslationX = fromPx;
+        page.Animate()!.Alpha(1).TranslationX(0).SetDuration(170).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator(1.5f))!.Start();
+    }
+
     /// <summary>How many pages stay put at the bottom of the stack: the menu, and beside it on a wide screen the section's first page.</summary>
     int Base => _rail != null ? 2 : 1;
 
     public void Push(Page page)
     {
+        HideKeyboard();
         if (_stack.Count > 0 && !(_rail != null && _stack.Count == 1)) _stack[^1].Visibility = ViewStates.Gone;
         _stack.Add(page);
         _content.AddView(page);
+        Arrive(page, Th.Dp(28));
         if (_rail != null && _stack.Count == 2) page.HideBack();
         if (_rail == null) _topBar.Visibility = ViewStates.Gone;
     }
@@ -489,6 +513,7 @@ public class MainActivity : Activity
         var now = _stack[^1];
         now.Visibility = ViewStates.Visible;
         now.Reload();
+        Arrive(now, -Th.Dp(28));
         if (_stack.Count == 1) _topBar.Visibility = ViewStates.Visible;
     }
 
@@ -502,6 +527,7 @@ public class MainActivity : Activity
     void GoBack()
     {
         if (_lock?.Locked == true) return;   // back doesn't unlock
+        if (_scanner?.IsOpen == true) { _scanner.Close(); return; }
         if (_shade?.IsOpen == true) _shade.Close();
         else if (_reader.IsOpen) _reader.Close();
         else if (_viewer.IsOpen) _viewer.Close();
@@ -539,11 +565,26 @@ public class MainActivity : Activity
     {
         base.OnWindowFocusChanged(hasFocus);
         if (hasFocus) HideAndroidBar();
+        // something of Android's came over Phoenix while it is still the app in front: if that is Android's pull-down, it
+        // is closed again (when the user has let Phoenix do so; Phoenix's own pull-down is the one to use)
+        else if (_shade != null && _resumed) Guard.DismissShade();
     }
 
     /// <summary>A swipe down from the top of the screen pulls Phoenix's panel down; a swipe up on the panel puts it away.</summary>
     public override bool DispatchTouchEvent(MotionEvent? e)
     {
+        // a touch anywhere but the box being typed in puts the keyboard away (it used to stay up over the results)
+        if (e?.ActionMasked == MotionEventActions.Down && CurrentFocus is EditText box)
+        {
+            var at = new int[2];
+            box.GetLocationOnScreen(at);
+            if (e.RawX < at[0] || e.RawX > at[0] + box.Width || e.RawY < at[1] || e.RawY > at[1] + box.Height)
+            {
+                var imm = (Android.Views.InputMethods.InputMethodManager?)GetSystemService(InputMethodService);
+                imm?.HideSoftInputFromWindow(box.WindowToken, 0);
+                box.ClearFocus();
+            }
+        }
         if (_shade != null && e != null && _lock?.Locked != true)
         {
             if (e.ActionMasked == MotionEventActions.Down) { _downY = e.RawY; _downX = e.RawX; }
@@ -559,21 +600,47 @@ public class MainActivity : Activity
 
 #pragma warning disable CA1416
     /// <summary>Keeps the screen clear of the navigation buttons, the camera cut-out and the keyboard, and gives the room at the top to Phoenix's own line.</summary>
-    class TopInsets(View root, ShadeView shade) : Java.Lang.Object, View.IOnApplyWindowInsetsListener
+    class TopInsets(View root, Action<int> top) : Java.Lang.Object, View.IOnApplyWindowInsetsListener
     {
         public WindowInsets OnApplyWindowInsets(View v, WindowInsets insets)
         {
             var i = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout() | WindowInsets.Type.Ime());
             root.SetPadding(i.Left, 0, i.Right, i.Bottom);
-            shade.SetTopRoom(i.Top);
+            top(i.Top);
             return WindowInsets.Consumed!;
         }
     }
 #pragma warning restore CA1416
 
+    /// <summary>Phoenix's own code scanner (from the pull-down).</summary>
+    public void ShowScanner() => _scanner?.Open();
+
+    // The phone's volume buttons, while Phoenix is on screen as the home screen: the music volume, shown in Phoenix's
+    // own look rather than Android's panel.
+    public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
+    {
+        if (_hud != null && keyCode is Keycode.VolumeUp or Keycode.VolumeDown && _hud != null)
+        {
+            try
+            {
+                var audio = (Android.Media.AudioManager)GetSystemService(AudioService)!;
+                audio.AdjustStreamVolume(Android.Media.Stream.Music, keyCode == Keycode.VolumeUp ? Android.Media.Adjust.Raise : Android.Media.Adjust.Lower, 0);
+                _hud.Show(audio.GetStreamVolume(Android.Media.Stream.Music), audio.GetStreamMaxVolume(Android.Media.Stream.Music));
+                _shade?.Update();
+            }
+            catch { }
+            return true;
+        }
+        return base.OnKeyDown(keyCode, e);
+    }
+
+    public override bool OnKeyUp(Keycode keyCode, KeyEvent? e) =>
+        (_hud != null && keyCode is Keycode.VolumeUp or Keycode.VolumeDown && _hud != null) || base.OnKeyUp(keyCode, e);
+
     /// <summary>The screen turned off: Phoenix's lock screen goes up, ready for when it comes on again.</summary>
     void ScreenWentOff()
     {
+        _scanner?.Close();
         if (_lock == null || !HomeScreen.LockOn(this)) return;
         _shade?.Close();
         _lock.Show();
@@ -810,6 +877,7 @@ public class MainActivity : Activity
     {
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == ReqConnections) { if (_stack.Count > 0) _stack[^1].Reload(); }
+        else if (requestCode == ReqCamera) { if (grantResults.Length > 0 && grantResults[0] == Permission.Granted) _scanner?.Open(); }
         else if (requestCode == ReqMedia) _ = App.RefreshCollectionAsync();   // scans what it can; servers sync either way
         else if (requestCode == ReqAudio && grantResults.Length > 0 && grantResults[0] == Permission.Granted)
         {

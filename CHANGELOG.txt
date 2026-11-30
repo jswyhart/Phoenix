@@ -41,10 +41,41 @@ Added
     doesn't use it), keeps the on/off switch for itself, and asks once to save each new network.
   · Bluetooth: the paired devices, and pairing a new one. Android asks to confirm switching
     Bluetooth on and each pairing, and keeps connecting, renaming and forgetting a device.
-  Android's own settings pages, its app switcher and its small confirmation boxes can't be
-  restyled by an app; they stay as Android draws them.
+  · Quick switches in the pull-down, as words that are bright while on: flashlight, scan a
+    code, rotate (turning with the phone), do not disturb, vibrate, and dark (Phoenix's theme).
+    Rotate and do not disturb each ask Android's permission once. Airplane mode, mobile data,
+    location and the hotspot can only be switched by Android itself.
+  · Scan a code: Phoenix's own QR code reader. It reads the first code the camera sees; a web
+    address can be opened, and any code copied.
+  · The phone's volume buttons, while Phoenix is on screen, show the volume in Phoenix's look
+    instead of Android's panel (in other apps Android's panel still shows).
+  · The pull-down's volume slider follows the finger smoothly instead of in steps, and the
+    panel slides more evenly. The main menu no longer has a scroll bar beside it.
+  · Android's own pull-down and app switcher can be kept out of the way (Settings → Home screen),
+    in one of two ways. "Keep them out of the way": switch Phoenix on under Android's
+    Accessibility settings, and Android's pull-down is closed again when it opens over Phoenix,
+    and its app switcher gives way to Phoenix's "apps" page with the recent apps first. Phoenix
+    is only told which screen is in front; it can't read the screen. "Lock the phone down to
+    Phoenix": on a freshly reset phone with no accounts, one command from a computer
+    (adb shell dpm set-device-owner com.halcyon.player/.Admin) makes Phoenix the phone's device
+    owner; Android's status bar, pull-down, notifications and app switcher are then switched off
+    in every app. It can be undone on the same page, or from a computer with
+    adb shell am broadcast -a com.halcyon.player.RELEASE -n com.halcyon.player/.Release
+  Android's own settings pages and its small confirmation boxes can't be restyled by an app;
+  they stay as Android draws them.
+- Android: moving between screens is animated: a page fades in while sliding a little way, from
+  the right going forward and from the left going back.
+- Android: search is on every page of the phone layout (a button beside the page's name); it
+  used to be on the menu only.
+- Android, as the home screen: scanning the pairing code in the computer's Phoenix settings with
+  "scan a code" pairs straight away, without opening a browser page first.
 - Android: the bars at the top and bottom of the screen (the clock and battery, and the
   navigation buttons) are the colour of Phoenix's own background instead of black or grey.
+
+Fixed
+- Android: the keyboard stayed up after a search, over the results and over the page a result
+  opened. It now goes away when anything other than the box being typed in is touched, and when
+  another page opens.
 
 1.0.17 — 2026-11-29
 ------------------

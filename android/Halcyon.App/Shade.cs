@@ -19,6 +19,9 @@ public class ShadeView : LinearLayout
     readonly LinearLayout _notes;
     readonly ScrollView _notesScroll;
     bool _notesStale = true;
+    /// <summary>The slider has finer steps than the phone's volume, so it follows the finger smoothly.</summary>
+    const int Fine = 20;
+    readonly List<(TextView Word, Func<bool>? On)> _switches = new();
     readonly SeekBar _volume, _brightness;
     readonly ImageView _play;
     readonly View _playing;
@@ -67,9 +70,39 @@ public class ShadeView : LinearLayout
             return s;
         }
 
+        // quick switches, as words: bright while on. Only the ones Android lets an app flip.
+        var switches = new FlowLayout(a);
+        switches.SetPadding(Th.Dp(10), 0, Th.Dp(10), Th.Dp(4));
+        void Switch(string name, Func<bool>? on, Action tap)
+        {
+            var word = Ui.Text(a, name, 19, Th.Fg, Th.Light);
+            word.SetPadding(Th.Dp(10), Th.Dp(7), Th.Dp(12), Th.Dp(7));
+            word.Background = Ui.Ripple();
+            word.Clickable = true;
+            word.Click += (_, _) => { tap(); Update(); HalcyonApp.Main.PostDelayed(() => Update(), 400); };
+            switches.AddView(word);
+            _switches.Add((word, on));
+        }
+        if (Quick.HasTorch(a))
+        {
+            Quick.WatchTorch(a, () => Update());
+            Switch("flashlight", () => Quick.TorchOn, () => Quick.SetTorch(a, !Quick.TorchOn));
+        }
+        Switch("scan a code", null, () => { Close(); a.ShowScanner(); });
+        Switch("rotate", () => Quick.Rotates(a), () => Quick.ToggleRotate(a));
+        Switch("do not disturb", () => Quick.Quiet(a), () => Quick.ToggleQuiet(a));
+        Switch("vibrate", () => Quick.Vibrates(a), () => Quick.ToggleVibrate(a));
+        Switch("dark", () => Th.Dark, () =>
+        {
+            var s = Halcyon.Core.App.Settings;
+            s.Theme = Th.Dark ? "light" : "dark"; s.ThemePicked = true; s.Save();
+            a.ApplyThemeAndRestart();
+        });
+        AddView(switches, Ui.Fill());
+
         AddView(Ui.Caption(a, "VOLUME"), Ui.Fill());
-        _volume = Slider(Math.Max(1, _audio.GetStreamMaxVolume(Android.Media.Stream.Music)));
-        _volume.ProgressChanged += (_, e) => { if (e.FromUser) try { _audio.SetStreamVolume(Android.Media.Stream.Music, e.Progress, 0); } catch { } };
+        _volume = Slider(Math.Max(1, _audio.GetStreamMaxVolume(Android.Media.Stream.Music)) * Fine);
+        _volume.ProgressChanged += (_, e) => { if (e.FromUser) try { _audio.SetStreamVolume(Android.Media.Stream.Music, (int)Math.Round(e.Progress / (double)Fine), 0); } catch { } };
         AddView(_volume, Ui.Fill());
 
         AddView(Ui.Caption(a, "BRIGHTNESS"), Ui.Fill());
@@ -160,13 +193,13 @@ public class ShadeView : LinearLayout
         Update(true);
         Visibility = ViewStates.Visible;
         TranslationY = -Math.Max(Height, _a.Resources!.DisplayMetrics!.HeightPixels);
-        Animate()!.TranslationY(0).SetDuration(180).Start();
+        Animate()!.TranslationY(0).SetDuration(240).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator(1.6f))!.WithLayer()!.Start();
     }
 
     public void Close()
     {
         if (!IsOpen) return;
-        Animate()!.TranslationY(-Height).SetDuration(150).WithEndAction(new Java.Lang.Runnable(() => { Visibility = ViewStates.Gone; TranslationY = 0; })).Start();
+        Animate()!.TranslationY(-Height).SetDuration(180).WithLayer()!.WithEndAction(new Java.Lang.Runnable(() => { Visibility = ViewStates.Gone; TranslationY = 0; })).Start();
     }
 
     /// <summary>Called about twice a second while Phoenix is on show, and when the song or its state changes.</summary>
@@ -182,7 +215,15 @@ public class ShadeView : LinearLayout
         _time.Text = time;
         _date.Text = now.ToString("dddd, MMMM d").ToLowerInvariant();
         _battery.Text = battery == "" ? "" : "battery " + battery;
-        if (!_volume.Pressed) try { _volume.Progress = _audio.GetStreamVolume(Android.Media.Stream.Music); } catch { }
+        // the slider is only moved when the phone's volume is no longer the step it shows (the buttons, another app)
+        if (!_volume.Pressed)
+            try
+            {
+                var level = _audio.GetStreamVolume(Android.Media.Stream.Music);
+                if ((int)Math.Round(_volume.Progress / (double)Fine) != level) _volume.Progress = level * Fine;
+            }
+            catch { }
+        foreach (var (word, on) in _switches) word.SetTextColor(on == null || on() ? Th.Fg : Th.FgFaint);
         var can = Android.Provider.Settings.System.CanWrite(_a);
         _brightness.Visibility = can ? ViewStates.Visible : ViewStates.Gone;
         _brightnessAsk.Visibility = can ? ViewStates.Gone : ViewStates.Visible;

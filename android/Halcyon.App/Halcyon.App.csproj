@@ -20,6 +20,8 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" Version="1.*" />
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Hls" Version="1.*" />
+    <!-- reads QR codes from the camera's picture (the scanner in the pull-down, as the phone's home screen) -->
+    <PackageReference Include="ZXing.Net" Version="0.16.*" />
   </ItemGroup>
 
 </Project>
