@@ -5,6 +5,47 @@ Newest first. "Windows" is the Windows app, "Mac/Linux" the Electron app for mac
 "Android" the phone app. Where a line doesn't name one, it applies to Windows and Mac/Linux.
 
 
+Not yet released
+----------------
+
+Added
+- Android: Phoenix can be the phone's home screen (Settings → Home screen), which turns a spare
+  phone into a music player. Switch it on and choose Phoenix when Android asks: Phoenix then
+  opens when the phone starts and when Home is pressed, and pressing Home inside Phoenix goes
+  back to the menu. As the home screen on a phone, the menu's words are as big as the screen is
+  wide and the menu scrolls, like a Zune's, and each page's name is bigger too. While it is on,
+  the menu has an "apps" section listing the phone's other apps (hold one down for Android's
+  page about it). As the home screen on a phone,
+  Phoenix also draws its own status line (the time and the battery) in place of Android's, and
+  pulling down from the top opens Phoenix's own panel in its theme: the time and date, the
+  battery, volume, brightness (Android asks you to allow it once), whether Wi-Fi and Bluetooth
+  are on (a tap opens Android's switch for each; the connected speaker or headphones show by
+  name), what is playing with its buttons, and the phone's notifications once you allow
+  Phoenix to see them (tap one to open it, × to dismiss it, or clear them all). Swipe up, tap "close" or press back to put it away. Android's own bar and pull-down
+  can't be restyled by an app; a second swipe from the very top edge still brings them up.
+  Switching it off gives the phone its usual home screen back.
+- Android, as the home screen: more of the phone in Phoenix's own look.
+  · A "camera" word on the menu, above "apps", opens the phone's camera.
+  · Apps on the main screen: hold an app down under "apps" and choose "add to the main screen";
+    it becomes a word on the menu. Hold it down there to take it off again.
+  · "apps" lists the apps opened lately first (Phoenix's own list; Android's app switcher
+    belongs to Android and can't be replaced by a home app).
+  · A lock screen (Settings → Home screen → this phone's settings): when the screen comes on it
+    shows the time, the date, the battery and what is playing with its buttons; swipe up to
+    carry on. It sits over Android's lock screen, so a PIN or pattern is still asked for after
+    the swipe; with none set it is only a cover, not a lock.
+  · This phone's settings (Settings → Home screen): brightness, when the screen turns off, the
+    lock screen, the music, ringtone and alarm volumes, storage, battery and the phone's model.
+  · Wi-Fi: the networks nearby with their strength, and joining one with its password. Android
+    asks to see the phone's location first (it requires that of any app listing networks; Phoenix
+    doesn't use it), keeps the on/off switch for itself, and asks once to save each new network.
+  · Bluetooth: the paired devices, and pairing a new one. Android asks to confirm switching
+    Bluetooth on and each pairing, and keeps connecting, renaming and forgetting a device.
+  Android's own settings pages, its app switcher and its small confirmation boxes can't be
+  restyled by an app; they stay as Android draws them.
+- Android: the bars at the top and bottom of the screen (the clock and battery, and the
+  navigation buttons) are the colour of Phoenix's own background instead of black or grey.
+
 1.0.17 — 2026-11-29
 ------------------
 

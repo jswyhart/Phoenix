@@ -24,6 +24,7 @@ public static class SettingsScreen
             ("listening", "Listening", "stats, and sending listens to Last.fm or ListenBrainz"),
             ("lyrics", "Lyrics", "looking lyrics up on LRCLIB"),
             ("display", "Display", "theme, size, visualizer, and which sections are shown"),
+            ("home", "Home screen", "make this phone a music player: Phoenix as its home screen"),
             ("storage", "Storage", "back up and restore"),
             ("updates", "Updates", "look for a newer Phoenix"),
             ("logs", "Logs", "export what happened, to send when something goes wrong")
@@ -255,6 +256,8 @@ public static class SettingsScreen
             });
             MoreScreens.SettingsRows(a, rows, page, "sections");
             }
+
+            if (category == "home") HomeScreen.SettingsRows(a, rows, page);
 
             if (category == "playback")
             {

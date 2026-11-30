@@ -6,16 +6,17 @@ using Halcyon.Core;
 
 namespace Halcyon.Droid;
 
-[Activity(Label = "Phoenix", Name = "com.halcyon.player.MainActivity", MainLauncher = true, LaunchMode = LaunchMode.SingleTask, Exported = true,
-    WindowSoftInputMode = SoftInput.AdjustResize,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode)]
-// the QR code in the computer's settings opens a page whose button opens phoenix://pair?host=…&t=… : pairing in one step
-[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "phoenix", DataHost = "pair")]
+// How it is launched (launch mode, the phoenix://pair link, the home-screen alias) is written in AndroidManifest.xml.
+[Activity(Name = "com.halcyon.player.MainActivity")]
 public class MainActivity : Activity
 {
-    /// <summary>The home menu: quickplay, the collection sections that are switched on, then settings.</summary>
-    static List<string> Pivots => new[] { "quickplay" }.Concat(Settings.Tabs.Where(App.Settings.TabOn)).Append("settings").ToList();
+    /// <summary>The home menu: quickplay, the collection sections that are switched on, "apps" when Phoenix is the phone's home screen, then settings.</summary>
+    static List<string> Pivots => new[] { "quickplay" }.Concat(Settings.Tabs.Where(App.Settings.TabOn))
+        .Concat(HomeScreen.On ? new[] { "apps" } : Array.Empty<string>()).Append("settings").ToList();
     const int ReqMedia = 1, ReqAudio = 2, ReqBackup = 11, ReqRestore = 12, ReqLogs = 13;
+    public const int ReqHome = 14, ReqConnections = 15;
+    /// <summary>The Phoenix screens that exist now: one, except for a moment when Phoenix becomes the home screen.</summary>
+    static readonly List<MainActivity> Live = new();
 
     readonly List<Page> _stack = new();
     string _pivot = "";
@@ -31,6 +32,12 @@ public class MainActivity : Activity
     NowPlayingView _now = null!;
     RemoteView _remote = null!;
     PictureViewer _viewer = null!;
+    /// <summary>Phoenix's own status line and pull-down, while it is the phone's home screen.</summary>
+    ShadeView? _shade;
+    /// <summary>Phoenix's own lock screen, put up when the screen turns off (while Phoenix is the home screen).</summary>
+    LockView? _lock;
+    ScreenOffReceiver? _screenOff;
+    float _downY = -1, _downX;
     BookReader _reader = null!;
     string _miniArtFor = "\0";
     bool _resumed, _reloadQueued;
@@ -45,9 +52,14 @@ public class MainActivity : Activity
         base.OnCreate(savedInstanceState);
         Window!.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Th.Bg));
 
+        HomeScreen.Read(this);
+        // As the phone's home screen (on a phone): Phoenix's own status line and pull-down instead of Android's.
+        var ownBar = HomeScreen.On && !Th.Wide;
         var root = new FrameLayout(this);
         root.SetFitsSystemWindows(true);
         root.SetBackgroundColor(Th.Bg);
+        // everything but the pull-down sits in here, under the status line when there is one
+        var inner = new FrameLayout(this);
         var main = new LinearLayout(this) { Orientation = Orientation.Vertical };
 
         // brand + status + search
@@ -87,19 +99,56 @@ public class MainActivity : Activity
             SizeMenu();
         }
         main.AddView(BuildMiniPlayer(), Ui.Fill());
-        root.AddView(main);
+        inner.AddView(main);
 
         _now = new NowPlayingView(this);
-        root.AddView(_now, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        inner.AddView(_now, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         // the remote for the PC: a screen of its own over everything, like now playing
         _remote = new RemoteView(this);
-        root.AddView(_remote, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        inner.AddView(_remote, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         _viewer = new PictureViewer(this);
-        root.AddView(_viewer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        inner.AddView(_viewer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         _reader = new BookReader(this);
-        root.AddView(_reader, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        inner.AddView(_reader, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        if (ownBar)
+        {
+            _shade = new ShadeView(this);
+            var column = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            column.AddView(_shade.Strip, Ui.Fill());
+            column.AddView(inner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+            root.AddView(column);
+            root.AddView(_shade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            _lock = new LockView(this);
+            root.AddView(_lock, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            _screenOff = new ScreenOffReceiver(ScreenWentOff);
+            RegisterReceiver(_screenOff, new IntentFilter(Intent.ActionScreenOff));
+            // With Android's bar hidden, the room it left at the top (beside the camera cut-out) is where Phoenix's own
+            // line goes, rather than under an empty band.
+            // (Android 11 and later, where a window can be told to lay itself out behind the bars.)
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
+            {
+#pragma warning disable CA1416
+                Window.SetDecorFitsSystemWindows(false);
+#pragma warning restore CA1416
+                root.SetFitsSystemWindows(false);
+                root.SetOnApplyWindowInsetsListener(new TopInsets(root, _shade));
+            }
+        }
+        else root.AddView(inner);
         SetContentView(root);
         RegisterBack();
+        HideAndroidBar();
+        LockChanged();
+        // The bars at the top and bottom of the screen take the app's own background, so it runs edge to edge. Below
+        // Android 11 the buttons can't be made dark, so there the light theme keeps the phone's own bars.
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.R || Th.Dark)
+        {
+#pragma warning disable CA1416, CA1422   // Android 15 and later draw the app behind the bars already and ignore these
+            Window.SetNavigationBarColor(Th.Bg);
+            Window.SetStatusBarColor(Th.Bg);
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.Q) Window.NavigationBarContrastEnforced = false;
+#pragma warning restore CA1416, CA1422
+        }
         // Dark icons on the light theme's status and navigation bars (the decor view exists only after SetContentView).
         if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
             Window.InsetsController?.SetSystemBarsAppearance(Th.Dark ? 0 : (int)(WindowInsetsControllerAppearance.LightStatusBars | WindowInsetsControllerAppearance.LightNavigationBars),
@@ -116,6 +165,11 @@ public class MainActivity : Activity
         App.Status += OnStatus;
         _tick = Tick;
 
+        // Opened as the home screen while a Phoenix from before is still about (the one the switch was turned on in):
+        // that one is closed, so there is only ever one.
+        if (Intent?.HasCategory(Intent.CategoryHome) == true)
+            foreach (var other in Live.ToList()) other.FinishAndRemoveTask();
+        Live.Add(this);
         Navigate(Intent?.GetStringExtra("pivot") ?? "home");
         OnPlayerChanged();
         if (Intent?.GetBooleanExtra("nowplaying", false) == true) ShowNowPlaying();
@@ -212,6 +266,9 @@ public class MainActivity : Activity
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode == ReqHome) { MenuChanged(); return; }
+        // Android's "save this network?" or "turn Bluetooth on?" closed: the page shows how things are now
+        if (requestCode == ReqConnections) { HalcyonApp.Main.PostDelayed(() => { if (_stack.Count > 0 && !IsDestroyed) _stack[^1].Reload(); }, 600); return; }   // Android's "choose a home app" closed, whichever way
         if (resultCode != Result.Ok || data?.Data is not { } uri) return;
         try
         {
@@ -270,7 +327,9 @@ public class MainActivity : Activity
         P.QueueChanged -= OnLibraryChanged;
         P.Error -= OnPlayerError;
         App.Status -= OnStatus;
-        HalcyonApp.Engine.SetSurface(null);
+        Live.Remove(this);
+        if (_screenOff != null) { try { UnregisterReceiver(_screenOff); } catch { } _screenOff = null; }
+        if (Live.Count == 0) HalcyonApp.Engine.SetSurface(null);
         if (_back != null && Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu) { OnBackInvokedDispatcher.UnregisterOnBackInvokedCallback(_back); _back = null; }
         base.OnDestroy();
     }
@@ -278,6 +337,9 @@ public class MainActivity : Activity
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
+        // Home pressed while Phoenix (as the home screen) is already in front: back to the menu, as a home screen does.
+        // Coming back from another app, it is left where it was.
+        if (intent?.HasCategory(Intent.CategoryHome) == true && HasWindowFocus) { CloseOverlays(); Navigate("home"); }
         if (intent?.GetStringExtra("pivot") is { } pivot) Navigate(pivot);
         if (intent?.GetBooleanExtra("nowplaying", false) == true) ShowNowPlaying();
         OpenLink(intent);
@@ -299,6 +361,8 @@ public class MainActivity : Activity
     {
         base.OnResume();
         _resumed = true;
+        // come back to while the phone is still locked (Phoenix was restarted meanwhile): the lock screen, not the library
+        if (_lock != null && !_lock.Locked && HomeScreen.LockOn(this) && GetSystemService(KeyguardService) is KeyguardManager { IsKeyguardLocked: true }) _lock.Show();
         if (_allFilesAsked && HasAllFilesAccess) { _allFilesAsked = false; _ = App.RefreshCollectionAsync(); }
         OnPlayerChanged();
         HalcyonApp.Main.RemoveCallbacks(_tick);
@@ -360,6 +424,7 @@ public class MainActivity : Activity
         "playlists" => Screens.Playlists(this),
         "radio" => MoreScreens.Radio(this),
         "settings" => SettingsScreen.Build(this),
+        "apps" => HomeScreen.AppsPage(this),
         _ => Screens.Quickplay(this)
     };
 
@@ -367,17 +432,28 @@ public class MainActivity : Activity
     Page Home()
     {
         var page = new Page(this);
-        return page.List(() => Pivots.Select(name => new Row
+        return page.List(() =>
         {
-            Kind = RowKind.Menu, Title = name,
-            IsCurrent = () => _pivot == "" || name == _pivot,   // the section last visited stays bright, the rest recede
-            Click = () => Navigate(name)
-        }).ToList());
+            var rows = new List<Row>();
+            foreach (var name in Pivots)
+            {
+                // as the home screen: the apps put on the main screen and the camera come just above "apps"
+                if (name == "apps") rows.AddRange(HomeScreen.MenuRows(this, () => _pivot == ""));
+                rows.Add(new Row
+                {
+                    Kind = RowKind.Menu, Title = name,
+                    IsCurrent = () => _pivot == "" || name == _pivot,   // the section last visited stays bright, the rest recede
+                    Click = () => Navigate(name)
+                });
+            }
+            return rows;
+        });
     }
 
     /// <summary>Goes to a section ("music", "videos"…) from the home menu, or back to the menu itself ("home").</summary>
     public void Navigate(string pivot)
     {
+        foreach (var p in _stack) p.Closed?.Invoke();
         _stack.Clear();
         _content.RemoveAllViews();
         _rail?.RemoveAllViews();
@@ -408,6 +484,7 @@ public class MainActivity : Activity
         var top = _stack[^1];
         _stack.RemoveAt(_stack.Count - 1);
         _content.RemoveView(top);
+        top.Closed?.Invoke();
         HideKeyboard();
         var now = _stack[^1];
         now.Visibility = ViewStates.Visible;
@@ -424,12 +501,110 @@ public class MainActivity : Activity
     /// <summary>What the system back button or gesture does: close the top-most thing, and only leave the app from the home menu.</summary>
     void GoBack()
     {
-        if (_reader.IsOpen) _reader.Close();
+        if (_lock?.Locked == true) return;   // back doesn't unlock
+        if (_shade?.IsOpen == true) _shade.Close();
+        else if (_reader.IsOpen) _reader.Close();
         else if (_viewer.IsOpen) _viewer.Close();
         else if (_remote.IsOpen) _remote.Close();
         else if (_now.IsOpen) HideNowPlaying();
         else if (_stack.Count > Base) Pop();
-        else MoveTaskToBack(true);   // keep playing in the background
+        else if (!HomeScreen.IsHome(this)) MoveTaskToBack(true);   // keep playing in the background; as the home screen there is nowhere further back
+    }
+
+    /// <summary>As the home screen, Android's status bar is hidden (Phoenix draws its own line). A swipe from the very top still brings Android's back for a moment.</summary>
+    void HideAndroidBar()
+    {
+        if (_shade == null) return;
+#pragma warning disable CA1416, CA1422
+        // the window keeps the strip beside the camera cut-out, which Android would otherwise leave black
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.P)
+        {
+            var at = Window!.Attributes!;
+            at.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges;
+            Window.Attributes = at;
+        }
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
+        {
+            if (Window!.InsetsController is { } c)
+            {
+                c.Hide(WindowInsets.Type.StatusBars());
+                c.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+            }
+        }
+        else Window!.DecorView.SystemUiVisibility = (StatusBarVisibility)(SystemUiFlags.Fullscreen | SystemUiFlags.ImmersiveSticky);
+#pragma warning restore CA1416, CA1422
+    }
+
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus) HideAndroidBar();
+    }
+
+    /// <summary>A swipe down from the top of the screen pulls Phoenix's panel down; a swipe up on the panel puts it away.</summary>
+    public override bool DispatchTouchEvent(MotionEvent? e)
+    {
+        if (_shade != null && e != null && _lock?.Locked != true)
+        {
+            if (e.ActionMasked == MotionEventActions.Down) { _downY = e.RawY; _downX = e.RawX; }
+            else if (e.ActionMasked == MotionEventActions.Move && _downY >= 0)
+            {
+                float dy = e.RawY - _downY, dx = Math.Abs(e.RawX - _downX);
+                if (!_shade.IsOpen && _downY < Th.Dp(44) && dy > Th.Dp(40) && dy > dx * 1.5f) { _downY = -1; _shade.Open(); }
+                else if (_shade.IsOpen && -dy > Th.Dp(90) && -dy > dx * 2f && _shade.SwipeCloses(_downY)) { _downY = -1; _shade.Close(); }
+            }
+        }
+        return base.DispatchTouchEvent(e);
+    }
+
+#pragma warning disable CA1416
+    /// <summary>Keeps the screen clear of the navigation buttons, the camera cut-out and the keyboard, and gives the room at the top to Phoenix's own line.</summary>
+    class TopInsets(View root, ShadeView shade) : Java.Lang.Object, View.IOnApplyWindowInsetsListener
+    {
+        public WindowInsets OnApplyWindowInsets(View v, WindowInsets insets)
+        {
+            var i = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout() | WindowInsets.Type.Ime());
+            root.SetPadding(i.Left, 0, i.Right, i.Bottom);
+            shade.SetTopRoom(i.Top);
+            return WindowInsets.Consumed!;
+        }
+    }
+#pragma warning restore CA1416
+
+    /// <summary>The screen turned off: Phoenix's lock screen goes up, ready for when it comes on again.</summary>
+    void ScreenWentOff()
+    {
+        if (_lock == null || !HomeScreen.LockOn(this)) return;
+        _shade?.Close();
+        _lock.Show();
+        // another app was in front: Phoenix comes forward, as a lock screen does (Android may not allow it; then that app stays)
+        if (!_resumed)
+            try { StartActivity(new Intent(Intent.ActionMain).AddCategory(Intent.CategoryHome).SetPackage(PackageName).AddFlags(ActivityFlags.NewTask)); } catch { }
+    }
+
+    /// <summary>Phoenix's lock screen was switched on or off: it may then be drawn over Android's own lock screen, or not.</summary>
+    public void LockChanged()
+    {
+        if (_lock == null) return;
+        try { if (Build.VERSION.SdkInt >= BuildVersionCodes.OMr1) SetShowWhenLocked(HomeScreen.LockOn(this)); } catch { }
+    }
+
+    void CloseOverlays()
+    {
+        _shade?.Close();
+        if (_reader.IsOpen) _reader.Close();
+        if (_viewer.IsOpen) _viewer.Close();
+        if (_remote.IsOpen) _remote.Close();
+        if (_now.IsOpen) HideNowPlaying();
+        HideKeyboard();
+    }
+
+    /// <summary>The home menu gained or lost a section ("apps"): it is drawn again, and so is the page on show.</summary>
+    public void MenuChanged()
+    {
+        if (_stack.Count == 0) return;
+        _stack[0].Reload();
+        _stack[^1].Reload();
     }
 
     // Android 13+ delivers back through this callback; apps built for Android 16 no longer get OnBackPressed at all.
@@ -534,6 +709,8 @@ public class MainActivity : Activity
             _miniProgress.Progress = dur > 0 ? (int)Math.Clamp(pos * 1000 / dur, 0, 1000) : 0;
             _now.Tick();
         }
+        _shade?.Update();
+        _lock?.Update();
         HalcyonApp.Main.PostDelayed(_tick, 500);
     }
 
@@ -543,6 +720,8 @@ public class MainActivity : Activity
     {
         UpdateMini();
         _now.Update();
+        _shade?.Update();
+        _lock?.Update();
         if (_stack.Count > 0) _stack[^1].Repaint();
     }
 
@@ -630,7 +809,8 @@ public class MainActivity : Activity
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
     {
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == ReqMedia) _ = App.RefreshCollectionAsync();   // scans what it can; servers sync either way
+        if (requestCode == ReqConnections) { if (_stack.Count > 0) _stack[^1].Reload(); }
+        else if (requestCode == ReqMedia) _ = App.RefreshCollectionAsync();   // scans what it can; servers sync either way
         else if (requestCode == ReqAudio && grantResults.Length > 0 && grantResults[0] == Permission.Granted)
         {
             if (App.Settings.Visualizer == 0) App.Settings.Visualizer = 1;

@@ -15,10 +15,57 @@
   <!-- The visualizer reads the app's own audio output through the platform audio-effect API, which requires these. -->
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <!-- As the home screen, Phoenix's own pull-down has a brightness slider; Android asks the user to allow it first. -->
+  <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+  <!-- ...and says whether Wi-Fi and Bluetooth are on. -->
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <!-- As the home screen, Phoenix has its own Wi-Fi and Bluetooth pages. Android only lists Wi-Fi networks for an app
+       that may know the phone's location, and only on those pages is it asked for; Phoenix does not use the location. -->
+  <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
   <!-- Home media servers are usually plain http on the local network. -->
   <application android:label="Phoenix" android:icon="@drawable/ic_launcher" android:usesCleartextTraffic="true"
                android:allowBackup="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="true">
     <!-- Android Auto: Phoenix is a media app; its music is browsed and played through PlaybackService -->
     <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+    <!-- Written out here (not left to the [Activity] attribute) so that the alias below can come after it, as Android requires. -->
+    <activity android:name="com.halcyon.player.MainActivity" android:label="Phoenix" android:exported="true" android:launchMode="singleTask"
+              android:windowSoftInputMode="adjustResize"
+              android:configChanges="keyboardHidden|orientation|smallestScreenSize|screenLayout|screenSize|uiMode">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- the QR code in the computer's settings opens a page whose button opens phoenix://pair?host=…&t=… : pairing in one step -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="phoenix" android:host="pair" />
+      </intent-filter>
+    </activity>
+    <!-- Phoenix as the phone's home screen (settings → home screen). Off until switched on there: only then does Android
+         list Phoenix among the home apps. -->
+    <activity-alias android:name="com.halcyon.player.Home" android:targetActivity="com.halcyon.player.MainActivity"
+                    android:label="Phoenix" android:enabled="false" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.HOME" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity-alias>
   </application>
+  <!-- As the home screen, Phoenix lists the phone's other apps (under "device") so they can still be opened. -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+  </queries>
 </manifest>

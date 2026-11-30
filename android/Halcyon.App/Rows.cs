@@ -140,6 +140,11 @@ public class RowView : LinearLayout
     }
 }
 
+public class LongAction(Action act) : Java.Lang.Object, View.IOnLongClickListener
+{
+    public bool OnLongClick(View? v) { act(); return true; }
+}
+
 /// <summary>A click listener that can be replaced each time a recycled view is bound to another row.</summary>
 public class ClickAction(Action act) : Java.Lang.Object, View.IOnClickListener
 {
@@ -182,9 +187,16 @@ public class RowAdapter : BaseAdapter
                 // Sized so the whole menu fills the screen: as tall as an even share of the height allows,
                 // but never so big that the longest word ("quickplay") runs off the side.
                 var share = (Th.MenuH - Th.Dp(170)) / Math.Max(1, _rows.Count);
-                var size = Math.Min(share * 0.72f, (Th.MenuW - Th.Dp(40)) / 4.75f);
+                var widest = (Th.MenuW - Th.Dp(40)) / 4.75f;
+                // As the phone's home screen (on a phone, not beside the page on a tablet) the words are as big as the
+                // width allows and stacked tightly, like a Zune's menu; the menu scrolls.
+                var zune = HomeScreen.On && !Th.Wide;
+                var size = zune ? widest : Math.Min(share * 0.72f, widest);
                 word.SetTextSize(Android.Util.ComplexUnitType.Px, size);
-                word.SetPadding(Th.Dp(20), 0, Th.Dp(12), (int)(size * 0.12f));
+                // tightly: each line is barely taller than its letters. The font leaves room above lowercase letters
+                // that the line above's descenders can use, so the word is drawn a little higher in a shorter row.
+                if (zune) { word.SetPadding(Th.Dp(20), -(int)(size * 0.10f), Th.Dp(12), 0); word.SetHeight((int)(size * 1.04f)); }
+                else word.SetPadding(Th.Dp(20), 0, Th.Dp(12), (int)(size * 0.12f));
                 word.SetIncludeFontPadding(false);
                 word.Text = r.Title;
                 word.SetTextColor(r.IsCurrent?.Invoke() == false ? Th.FgDim : Th.Fg);
@@ -194,6 +206,8 @@ public class RowAdapter : BaseAdapter
                 word.Tag = null;
                 var menuRow = r;
                 word.SetOnClickListener(new ClickAction(() => menuRow.Click?.Invoke()));
+                word.SetOnLongClickListener(menuRow.Long == null ? null : new LongAction(menuRow.Long));
+                word.LongClickable = menuRow.Long != null;
                 return word;
             case RowKind.Caption:
                 var cap = convertView as TextView ?? Ui.Caption(_c, "");
@@ -259,7 +273,8 @@ public class Page : LinearLayout
 
         if (title != null)
         {
-            _title = Ui.Text(a, title.ToLowerInvariant(), 30, Th.Fg, Th.Light);
+            // as the phone's home screen, a page's name is much bigger too, as on a Zune
+            _title = Ui.Text(a, title.ToLowerInvariant(), HomeScreen.On && !Th.Wide ? 46 : 30, Th.Fg, Th.Light);
             _title.SetPadding(0, 0, Th.Dp(16), Th.Dp(2));
             _back = Ui.Icon(a, IconKind.Back, Th.Fg, 22, a.Pop, 12);
             var head = Ui.RowOf(a, _back, _title);
