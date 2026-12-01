@@ -9,6 +9,15 @@ Not yet released
 ----------------
 
 Added
+- Android: on Snapdragon phones the auto equalizer's AI model (YAMNet) runs on Qualcomm's NPU,
+  through Qualcomm's QNN libraries packed with the app; other phones keep using NNAPI. The model
+  is prepared for the NPU the first time (about two seconds) and that is kept for later. On a
+  Galaxy S23 Ultra ten seconds of music take 3 ms on the NPU against 32 ms on the processor,
+  with the same answers. The settings row says what the model last ran on. Building it needs
+  the Qualcomm AI Runtime SDK on the computer (android/Halcyon.App/Qualcomm.targets); without
+  it the app builds as before. The app is about 80 MB bigger for it.
+- Android: the pictures page says it is looking for pictures while a big camera roll is read,
+  rather than showing nothing for a few seconds.
 - Android: Phoenix can be the phone's home screen (Settings → Home screen), which turns a spare
   phone into a music player. Switch it on and choose Phoenix when Android asks: Phoenix then
   opens when the phone starts and when Home is pressed, and pressing Home inside Phoenix goes
@@ -112,6 +121,9 @@ Added
     been in the background for a while with nothing playing.
 
 Fixed
+- Android: the AI model never actually used the phone's accelerator (NNAPI) on phones without a
+  Snapdragon: ONNX Runtime's .NET side refused it and the model quietly ran on the processor. It
+  is now asked for directly, and the log says why when an accelerator is refused.
 - Android: the keyboard stayed up after a search, over the results and over the page a result
   opened. It now goes away when anything other than the box being typed in is touched, and when
   another page opens.

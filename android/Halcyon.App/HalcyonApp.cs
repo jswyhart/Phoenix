@@ -19,6 +19,27 @@ public class HalcyonApp : Application
     /// <summary>This Phoenix's version, as the phone's settings show it.</summary>
     public static string AppVersion { get; private set; } = "1.0.0";
 
+    /// <summary>
+    /// Picks the ONNX Runtime for this phone (the app carries two, see Qualcomm.targets). On a Snapdragon the AI model
+    /// runs on Qualcomm's NPU, through the QNN libraries packed with the app; the NPU's own half of them is fetched
+    /// from the app's library folder, which it is pointed to here.
+    /// </summary>
+    void UseOnnxRuntime()
+    {
+        try
+        {
+            var maker = (OperatingSystem.IsAndroidVersionAtLeast(31) ? Build.SocManufacturer : null) ?? "";
+            var qualcomm = maker.Equals("QTI", StringComparison.OrdinalIgnoreCase) || maker.Contains("Qualcomm", StringComparison.OrdinalIgnoreCase)
+                || (Build.Hardware ?? "").Equals("qcom", StringComparison.OrdinalIgnoreCase);
+            var dir = ApplicationInfo?.NativeLibraryDir;
+            if (dir == null) return;
+            if (qualcomm) Android.Systems.Os.Setenv("ADSP_LIBRARY_PATH", dir + ";/system/lib/rfsa/adsp;/system/vendor/lib/rfsa/adsp;/dsp", true);
+            Halcyon.Services.AutoEqAi.UseOnnxRuntime(dir, qualcomm);
+            if (Halcyon.Services.AutoEqAi.Qualcomm) Halcyon.Services.AppLog.Info("The Qualcomm NPU is used for the AI model");
+        }
+        catch (Exception ex) { Halcyon.Services.AppLog.Error("Couldn't set up the Qualcomm NPU", ex); }
+    }
+
     public override void OnCreate()
     {
         base.OnCreate();
@@ -37,6 +58,7 @@ public class HalcyonApp : Application
         Halcyon.Services.AppLog.Start(FilesDir!.AbsolutePath, "Phoenix for Android", $"{AppVersion} · {Build.Manufacturer} {Build.Model}, Android {Build.VERSION.Release}");
         AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => Halcyon.Services.AppLog.Error("Phoenix stopped with an error", e.Exception);
         App.Init(FilesDir!.AbsolutePath, Engine, DefaultSettings);
+        UseOnnxRuntime();
         // a theme never chosen by hand follows the phone (it used to start out light)
         if (!App.Settings.ThemePicked && App.Settings.Theme == "light") { App.Settings.Theme = "system"; App.Settings.Save(); }
         DownloadScreens.Start(this);   // music being downloaded from a server carries on, when the phone is on Wi-Fi

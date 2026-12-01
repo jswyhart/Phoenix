@@ -1,0 +1,58 @@
+<Project>
+
+  <!--
+    Snapdragon phones run the AI model on Qualcomm's NPU. Two things are packed into the app for that:
+    - Qualcomm's QNN libraries, from the Qualcomm AI Runtime SDK on this computer (they are not in the repository).
+      Point QairtSdk (a property or an environment variable) at the SDK's version folder, the one holding lib\.
+      Without the SDK the app builds as before and the model runs through NNAPI.
+    - ONNX Runtime built with the QNN provider, from Microsoft's package on Maven Central.
+
+    The QNN build has no NNAPI, so other phones keep the ordinary ONNX Runtime and the app carries both. .NET finds a
+    library by its file name before the app can choose, so neither is called libonnxruntime.so in the 64-bit ARM half
+    of the app: they are libonnxruntime_qnn.so and libonnxruntime_std.so, and the app loads the one for the phone as it
+    starts (HalcyonApp.UseOnnxRuntime). Both still call themselves libonnxruntime.so inside, which is the name .NET
+    then asks Android for, and Android answers with the one already loaded.
+  -->
+  <PropertyGroup>
+    <QairtSdk Condition="'$(QairtSdk)' == ''">E:\v2.52.0.261104\qairt\2.52.0.261104</QairtSdk>
+    <QnnOrtVersion>1.24.3</QnnOrtVersion>
+    <QnnOrtSha256>54008718839a66465534b06eb102de58b7278f8c0704c0b14c1b9b1ce3778598</QnnOrtSha256>
+    <StdOrtVersion>1.24.4</StdOrtVersion>
+    <QnnDir>$(MSBuildProjectDirectory)\obj\qualcomm\</QnnDir>
+    <QnnOrtLib>$(QnnDir)libonnxruntime_qnn.so</QnnOrtLib>
+    <StdOrtLib>$(QnnDir)libonnxruntime_std.so</StdOrtLib>
+    <StdOrtLibX64>$(QnnDir)x86_64\libonnxruntime.so</StdOrtLibX64>
+    <!-- the NPU generations to carry: v68 (Snapdragon 8 Gen 1) to v85 -->
+    <QnnHexagon Condition="'$(QnnHexagon)' == ''">68;69;73;75;79;81;85</QnnHexagon>
+    <UseQualcomm Condition="'$(UseQualcomm)' == '' and Exists('$(QairtSdk)\lib\aarch64-android\libQnnHtp.so')">true</UseQualcomm>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(UseQualcomm)' == 'true'">
+    <!-- the package's own Android library (libonnxruntime.so for every kind of processor) is left out; see above -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="$(StdOrtVersion)" ExcludeAssets="build;buildTransitive" />
+    <AndroidNativeLibrary Include="$(StdOrtLib)" Abi="arm64-v8a" />
+    <AndroidNativeLibrary Include="$(StdOrtLibX64)" Abi="x86_64" />
+    <AndroidNativeLibrary Include="$(QnnOrtLib)" Abi="arm64-v8a" />
+    <AndroidNativeLibraryNoJniPreload Include="libonnxruntime_std.so;libonnxruntime_qnn.so" />
+
+    <QnnHexagonVersion Include="$(QnnHexagon)" />
+    <AndroidNativeLibrary Include="$(QairtSdk)\lib\aarch64-android\libQnnHtp.so;$(QairtSdk)\lib\aarch64-android\libQnnSystem.so;$(QairtSdk)\lib\aarch64-android\libQnnHtpPrepare.so" Abi="arm64-v8a" />
+    <!-- per NPU generation: the phone's half (stub) and the NPU's half (skel) -->
+    <AndroidNativeLibrary Include="@(QnnHexagonVersion->'$(QairtSdk)\lib\aarch64-android\libQnnHtpV%(Identity)Stub.so')" Abi="arm64-v8a" />
+    <AndroidNativeLibrary Include="@(QnnHexagonVersion->'$(QairtSdk)\lib\hexagon-v%(Identity)\unsigned\libQnnHtpV%(Identity)Skel.so')" Abi="arm64-v8a" />
+  </ItemGroup>
+
+  <Target Name="FetchQnnOnnxRuntime" BeforeTargets="BeforeBuild" Condition="'$(UseQualcomm)' == 'true' and !Exists('$(QnnOrtLib)')">
+    <DownloadFile SourceUrl="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android-qnn/$(QnnOrtVersion)/onnxruntime-android-qnn-$(QnnOrtVersion).aar" DestinationFolder="$(QnnDir)" DestinationFileName="ort-qnn.zip" />
+    <VerifyFileHash File="$(QnnDir)ort-qnn.zip" Algorithm="SHA256" Hash="$(QnnOrtSha256)" />
+    <Unzip SourceFiles="$(QnnDir)ort-qnn.zip" DestinationFolder="$(QnnDir)aar" />
+    <Copy SourceFiles="$(QnnDir)aar\jni\arm64-v8a\libonnxruntime.so" DestinationFiles="$(QnnOrtLib)" />
+  </Target>
+
+  <Target Name="UnpackStdOnnxRuntime" BeforeTargets="BeforeBuild" Condition="'$(UseQualcomm)' == 'true' and (!Exists('$(StdOrtLib)') or !Exists('$(StdOrtLibX64)'))">
+    <Unzip SourceFiles="$(NuGetPackageRoot)microsoft.ml.onnxruntime\$(StdOrtVersion)\runtimes\android\native\onnxruntime.aar" DestinationFolder="$(QnnDir)std" />
+    <Copy SourceFiles="$(QnnDir)std\jni\arm64-v8a\libonnxruntime.so" DestinationFiles="$(StdOrtLib)" />
+    <Copy SourceFiles="$(QnnDir)std\jni\x86_64\libonnxruntime.so" DestinationFiles="$(StdOrtLibX64)" />
+  </Target>
+
+</Project>

@@ -351,7 +351,7 @@ public static class SettingsScreen
                     Title = "recognise each song's style with AI", Trail = S.AutoEqAi ? "on" : "off",
                     Sub = !S.AutoEqAi ? "YAMNet tells electronic, hip hop, rock, pop, acoustic, jazz and classical apart, so each gets a balance that suits it"
                         : _aiDownload != null ? _aiStatus
-                        : have ? "runs on the phone's AI accelerator where it has one; songs measured before are listened to again"
+                        : have ? (Halcyon.Services.AutoEqAi.RanOn is { Length: > 0 } on ? $"last ran on {on}" : Halcyon.Services.AutoEqAi.Qualcomm ? "runs on the Snapdragon's NPU" : "runs on the phone's AI accelerator where it has one") + "; songs measured before are listened to again"
                         : $"tap to download the model ({Halcyon.Services.AutoEqAi.Megabytes} MB)",
                     Click = () =>
                     {

@@ -13,7 +13,7 @@ namespace Halcyon.Services;
 /// a song and recognises its style (electronic, hip hop, rock, pop, acoustic, jazz, classical) and whether it is
 /// mostly singing or speech, so each song is evened out towards a target that suits it rather than one general target.
 /// It runs through ONNX Runtime on the graphics: DirectML on Windows (any AMD, Intel or NVIDIA graphics), Core ML on
-/// Macs, NNAPI on Android, and on the processor otherwise. The model (about 15 MB) is downloaded the first time it is
+/// Macs, the Qualcomm NPU (QNN) on Snapdragon phones and NNAPI on other Android phones, and on the processor otherwise. The model (about 15 MB) is downloaded the first time it is
 /// turned on.
 /// </summary>
 public static class AutoEqAi
@@ -93,6 +93,7 @@ public static class AutoEqAi
     {
         Unload();
         try { File.Delete(ModelFile); File.Delete(ClassFile); } catch { }
+        ForgetQualcomm();
     }
 
     // ---------- running it ----------
@@ -106,7 +107,116 @@ public static class AutoEqAi
 
     public static void Unload()
     {
-        lock (Gate) { _session?.Dispose(); _session = null; }
+        lock (Gate) { _session?.Dispose(); _session = null; _fixed = 0; }
+    }
+
+    // ---------- the Qualcomm NPU (Snapdragon phones) ----------
+
+    static string? _qnnDir;
+    static IntPtr _ort;   // Android: the ONNX Runtime loaded for this phone
+
+    /// <summary>
+    /// NNAPI, Android's own door to a phone's accelerators. The .NET side of ONNX Runtime only offers it to apps built
+    /// the Xamarin way, so the library is asked directly.
+    /// </summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate IntPtr AppendNnapiFn(IntPtr options, uint flags);
+
+    static void AppendNnapi(SessionOptions options)
+    {
+        if (_ort == IntPtr.Zero || !NativeLibrary.TryGetExport(_ort, "OrtSessionOptionsAppendExecutionProvider_Nnapi", out var f))
+            throw new NotSupportedException("this ONNX Runtime has no NNAPI");
+        var status = Marshal.GetDelegateForFunctionPointer<AppendNnapiFn>(f)(options.DangerousGetHandle(), 0);
+        if (status != IntPtr.Zero) throw new NotSupportedException("NNAPI was refused");
+    }
+    /// <summary>Whether this is a Snapdragon phone with Qualcomm's libraries packed in.</summary>
+    public static bool Qualcomm => _qnnDir != null;
+    static int _fixed;   // the NPU takes one input length only: this many samples, shorter stretches are padded
+    const int Stretch = 16000 * 10;
+    static string QnnCache => Path.Combine(ModelsDir, "yamnet.qnn.onnx");
+    static string QnnStamp => QnnCache + ".for";
+
+    /// <summary>
+    /// Android, called once as the app starts and before the model is first used: loads the ONNX Runtime for this
+    /// phone from the app's folder of native libraries. On a Snapdragon (<paramref name="qualcomm"/>) that is the one
+    /// built for Qualcomm's QNN libraries, when it and they are packed in; otherwise the ordinary one. Both call
+    /// themselves libonnxruntime.so inside, and Android then answers that name with the one loaded here.
+    /// </summary>
+    public static void UseOnnxRuntime(string libDir, bool qualcomm)
+    {
+        var qnn = Path.Combine(libDir, "libonnxruntime_qnn.so");
+        var std = Path.Combine(libDir, "libonnxruntime_std.so");
+        var lib = IntPtr.Zero;
+        if (qualcomm && File.Exists(qnn) && File.Exists(Path.Combine(libDir, "libQnnHtp.so")))
+        {
+            try { lib = NativeLibrary.Load(qnn); _qnnDir = libDir; }
+            catch (Exception ex) { Trouble("AutoEqAi: the Qualcomm build of ONNX Runtime didn't load: " + ex.Message); }
+        }
+        if (lib == IntPtr.Zero && File.Exists(std))
+        {
+            try { lib = NativeLibrary.Load(std); }
+            catch (Exception ex) { Trouble("AutoEqAi: ONNX Runtime didn't load: " + ex.Message); }
+        }
+        if (lib == IntPtr.Zero) return;
+        _ort = lib;
+        // and for a .NET that asks the app first
+        try { NativeLibrary.SetDllImportResolver(typeof(InferenceSession).Assembly, (name, _, _) => name.Contains("onnxruntime", StringComparison.OrdinalIgnoreCase) ? lib : IntPtr.Zero); }
+        catch (InvalidOperationException) { }
+    }
+
+    /// <summary>
+    /// The model on the NPU. Preparing it for the NPU takes a few seconds, so the prepared model is kept beside the
+    /// original and loaded the next time; it is made again when the app (and with it Qualcomm's libraries) changes.
+    /// </summary>
+    static InferenceSession? QualcommSession()
+    {
+        if (_qnnDir == null) return null;
+        var stamp = File.GetLastWriteTimeUtc(Path.Combine(_qnnDir, "libQnnHtp.so")).Ticks + ":" + new FileInfo(ModelFile).Length;
+        SessionOptions Options()
+        {
+            var o = new SessionOptions();
+            o.AppendExecutionProvider("QNN", new Dictionary<string, string>
+            {
+                ["backend_path"] = Path.Combine(_qnnDir, "libQnnHtp.so"),
+                ["htp_performance_mode"] = "burst",
+                ["enable_htp_fp16_precision"] = "1",   // the model is in floating point; the NPU runs it in half precision
+            });
+            return o;
+        }
+        try
+        {
+            if (File.Exists(QnnCache) && File.Exists(QnnStamp) && File.ReadAllText(QnnStamp) == stamp)
+                return new InferenceSession(QnnCache, Options());
+        }
+        catch (Exception ex) { Trouble("AutoEqAi: the prepared NPU model didn't load: " + ex.Message); }
+        try
+        {
+            ForgetQualcomm();
+            var o = Options();
+            o.AddFreeDimensionOverrideByName(FreeDimension(), Stretch);
+            o.AddSessionConfigEntry("ep.context_enable", "1");
+            o.AddSessionConfigEntry("ep.context_file_path", QnnCache);
+            o.AddSessionConfigEntry("ep.context_embed_mode", "0");
+            var session = new InferenceSession(ModelFile, o);
+            try { if (File.Exists(QnnCache)) File.WriteAllText(QnnStamp, stamp); } catch { }
+            return session;
+        }
+        catch (Exception ex) { Trouble("AutoEqAi: the Qualcomm NPU refused the model: " + ex.Message); return null; }
+    }
+
+    /// <summary>Why the NPU wasn't used the last time, for the log (and Android's own log).</summary>
+    static void Trouble(string message) { AppLog.Warn(message); Console.Error.WriteLine(message); }
+
+    static void ForgetQualcomm()
+    {
+        try { foreach (var f in Directory.GetFiles(ModelsDir, "yamnet.qnn*")) File.Delete(f); } catch { }
+    }
+
+    /// <summary>The name the model gives its input's open length ("unk__413").</summary>
+    static string FreeDimension()
+    {
+        using var plain = new InferenceSession(ModelFile);
+        return plain.InputMetadata.Values.First().SymbolicDimensions.FirstOrDefault(d => !string.IsNullOrEmpty(d)) ?? "unk__413";
     }
 
     static InferenceSession Session()
@@ -114,16 +224,18 @@ public static class AutoEqAi
         if (_session != null) return _session;
         var options = new SessionOptions();
         RanOn = "the processor";
-        try
+        if (QualcommSession() is { } npu) { _session = npu; _fixed = Stretch; RanOn = "the Snapdragon's NPU (Qualcomm QNN)"; }
+        else try
         {
             if (OperatingSystem.IsWindows()) { options.AppendExecutionProvider_DML(0); RanOn = "the graphics card (DirectML)"; }
             else if (OperatingSystem.IsMacOS()) { options.AppendExecutionProvider_CoreML(); RanOn = "the graphics and neural engine (Core ML)"; }
-            else if (OperatingSystem.IsAndroid()) { options.AppendExecutionProvider_Nnapi(); RanOn = "the phone's AI accelerator (NNAPI)"; }
+            else if (OperatingSystem.IsAndroid()) { AppendNnapi(options); RanOn = "the phone's AI accelerator (NNAPI)"; }
         }
-        catch { options = new SessionOptions(); RanOn = "the processor"; }
-        try { _session = new InferenceSession(ModelFile, options); }
-        catch
+        catch (Exception ex) { Trouble("AutoEqAi: no accelerator to run the model on: " + ex.Message); options = new SessionOptions(); RanOn = "the processor"; }
+        try { _session ??= new InferenceSession(ModelFile, options); }
+        catch (Exception ex)
         {
+            Trouble($"AutoEqAi: {RanOn} refused the model: {ex.Message}");
             // a graphics driver that refuses the model: the processor does it
             _session = new InferenceSession(ModelFile);
             RanOn = "the processor";
@@ -172,16 +284,19 @@ public static class AutoEqAi
                 var mono16 = Resample(samples, rate, 16000);
                 var styleScore = new double[Styles.Length];
                 var frames = 0;
-                const int stretch = 16000 * 10;
+                const int stretch = Stretch;
                 foreach (var at in new[] { 0.25, 0.5, 0.75 })
                 {
                     var start = Math.Clamp((int)(mono16.Length * at) - stretch / 2, 0, Math.Max(0, mono16.Length - stretch));
                     var len = Math.Min(stretch, mono16.Length - start);
                     if (len < 16000) continue;
-                    var input = new DenseTensor<float>(mono16.AsMemory(start, len), new[] { len });
+                    Memory<float> heard = mono16.AsMemory(start, len);
+                    if (_fixed > len) { var padded = new float[_fixed]; heard.CopyTo(padded); heard = padded; }
+                    var input = new DenseTensor<float>(heard, new[] { heard.Length });
                     using var results = session.Run(new[] { NamedOnnxValue.CreateFromTensor(session.InputMetadata.Keys.First(), input) });
                     var scores = results.First().AsTensor<float>();
                     int rows = scores.Dimensions[0], classes = scores.Dimensions[1];
+                    if (heard.Length > len) rows = Math.Max(1, (int)Math.Ceiling(rows * (double)len / heard.Length));   // the padding's silence doesn't count
                     for (var r = 0; r < rows; r++)
                     {
                         // each style counts its strongest class in this frame

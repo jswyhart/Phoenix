@@ -318,7 +318,7 @@ public static class Screens
             Title = f.Name, Sub = Fmt.Plural(f.Count, "picture"), ArtShape = 1,
             Art = Catalog.PicturesIn(f).FirstOrDefault()?.ArtPath ?? "",
             Click = () => a.Push(PictureGrid(a, f))
-        }).ToList(), "");
+        }).ToList(), "Looking for pictures…");   // a big camera roll takes a few seconds: say so rather than show nothing
         _ = LoadAsync();
         return page;
 

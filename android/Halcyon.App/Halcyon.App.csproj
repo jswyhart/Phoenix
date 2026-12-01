@@ -24,4 +24,6 @@
     <PackageReference Include="ZXing.Net" Version="0.16.*" />
   </ItemGroup>
 
+  <Import Project="Qualcomm.targets" />
+
 </Project>
