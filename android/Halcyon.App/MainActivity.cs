@@ -79,7 +79,9 @@ public class MainActivity : Activity
         top.AddView(_remoteIcon);
         top.AddView(Ui.Icon(this, IconKind.Search, Th.Fg, 20, () => Push(Screens.Search(this)), 11));
         _topBar = top;
-        main.AddView(top, Ui.Fill());
+        // Beside a tablet's rail the bar stays along the top. On a phone it is part of the menu page (see Home), so a
+        // page that opens simply covers it: taking it away used to make the menu jump up as the page came in.
+        if (Th.Wide) main.AddView(top, Ui.Fill());
 
         _content = new FrameLayout(this);
         if (Th.Wide)
@@ -170,6 +172,8 @@ public class MainActivity : Activity
         P.QueueChanged += OnLibraryChanged;
         P.Error += OnPlayerError;
         App.Status += OnStatus;
+        App.Downloads.Changed += OnDownloadsChanged;
+        App.Downloads.Progressed += OnDownloadProgress;
         _tick = Tick;
 
         // Opened as the home screen while a Phoenix from before is still about (the one the switch was turned on in):
@@ -334,6 +338,8 @@ public class MainActivity : Activity
         P.QueueChanged -= OnLibraryChanged;
         P.Error -= OnPlayerError;
         App.Status -= OnStatus;
+        App.Downloads.Changed -= OnDownloadsChanged;
+        App.Downloads.Progressed -= OnDownloadProgress;
         Live.Remove(this);
         if (_screenOff != null) { try { UnregisterReceiver(_screenOff); } catch { } _screenOff = null; }
         if (Live.Count == 0) HalcyonApp.Engine.SetSurface(null);
@@ -344,11 +350,9 @@ public class MainActivity : Activity
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
-        // Android's app switcher was turned away (settings → home screen): Phoenix's own list of apps, the recent ones first
-        if (Guard.TakeSwitch() && _lock?.Locked != true) { CloseOverlays(); Navigate("apps"); return; }
         // Home pressed while Phoenix (as the home screen) is already in front: back to the menu, as a home screen does.
         // Coming back from another app, it is left where it was.
-        if (intent?.HasCategory(Intent.CategoryHome) == true && HasWindowFocus) { CloseOverlays(); Navigate("home"); }
+        if (intent?.HasCategory(Intent.CategoryHome) == true && HasWindowFocus) { CloseOverlays(); Navigate("home"); if (_rail == null && _stack.Count > 0) _stack[0].ToTop(); }
         if (intent?.GetStringExtra("pivot") is { } pivot) Navigate(pivot);
         if (intent?.GetBooleanExtra("nowplaying", false) == true) ShowNowPlaying();
         OpenLink(intent);
@@ -370,8 +374,7 @@ public class MainActivity : Activity
     {
         base.OnResume();
         _resumed = true;
-        // Android's app switcher was turned away and Phoenix came back without a new "home" request: its own list of apps
-        if (Guard.TakeSwitch() && _lock?.Locked != true) { CloseOverlays(); Navigate("apps"); }
+        _ = Task.Run(App.Downloads.Kick);   // downloads that stopped because the server was away try again
         if (_shade != null) LockDown.Apply(this);   // a phone handed over to Phoenix: Android's own bars and switcher stay off
         // come back to while the phone is still locked (Phoenix was restarted meanwhile): the lock screen, not the library
         if (_lock != null && !_lock.Locked && HomeScreen.LockOn(this) && GetSystemService(KeyguardService) is KeyguardManager { IsKeyguardLocked: true }) _lock.Show();
@@ -445,6 +448,11 @@ public class MainActivity : Activity
     Page Home()
     {
         var page = new Page(this);
+        if (_rail == null)
+        {
+            (_topBar.Parent as ViewGroup)?.RemoveView(_topBar);
+            page.AddView(_topBar, 0, Ui.Fill());
+        }
         return page.List(() =>
         {
             var rows = new List<Row>();
@@ -464,57 +472,82 @@ public class MainActivity : Activity
     }
 
     /// <summary>Goes to a section ("music", "videos"…) from the home menu, or back to the menu itself ("home").</summary>
-    public void Navigate(string pivot)
+    public void Navigate(string pivot, bool animate = true)
     {
-        foreach (var p in _stack) p.Closed?.Invoke();
-        _stack.Clear();
-        _content.RemoveAllViews();
-        _rail?.RemoveAllViews();
+        // On a phone the menu is kept as it is, where it was scrolled to: only the pages over it go. (Tearing it down
+        // and building it again made the whole screen flash.) Beside the rail on a tablet everything is laid out afresh.
+        var keepMenu = _rail == null && _stack.Count > 0;
+        for (var i = _stack.Count - 1; i >= (keepMenu ? 1 : 0); i--)
+        {
+            var gone = _stack[i];
+            gone.Animate()?.Cancel();
+            _stack.RemoveAt(i);
+            gone.Closed?.Invoke();
+        }
+        if (keepMenu)
+        {
+            for (var i = _content.ChildCount - 1; i >= 0; i--)
+                if (_content.GetChildAt(i) != _stack[0]) _content.RemoveViewAt(i);
+            _stack[0].Visibility = ViewStates.Visible;
+        }
+        else
+        {
+            _content.RemoveAllViews();
+            _rail?.RemoveAllViews();
+        }
         // beside the menu there is always a section on show: the one last visited, or quickplay
         if (_rail != null && !Pivots.Contains(pivot)) pivot = Pivots.Contains(_pivot) ? _pivot : "quickplay";
         if (Pivots.Contains(pivot)) _pivot = pivot;
-        _stack.Add(Home());
-        if (_rail != null) _rail.AddView(_stack[0]); else _content.AddView(_stack[0]);
-        _topBar.Visibility = ViewStates.Visible;
-        if (Pivots.Contains(pivot)) Push(Root(pivot));
-    }
-
-    /// <summary>A page comes into view: it fades in while sliding a little way, from the right going forward and from the left going back.</summary>
-    static void Arrive(View page, int fromPx)
-    {
-        page.Animate()?.Cancel();
-        page.Alpha = 0;
-        page.TranslationX = fromPx;
-        page.Animate()!.Alpha(1).TranslationX(0).SetDuration(170).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator(1.5f))!.Start();
+        if (!keepMenu)
+        {
+            _stack.Add(Home());
+            if (_rail != null) _rail.AddView(_stack[0]); else _content.AddView(_stack[0]);
+        }
+        if (Pivots.Contains(pivot)) Push(Root(pivot), animate && _rail == null);
+        else if (keepMenu) _stack[0].Reload();
     }
 
     /// <summary>How many pages stay put at the bottom of the stack: the menu, and beside it on a wide screen the section's first page.</summary>
     int Base => _rail != null ? 2 : 1;
 
-    public void Push(Page page)
+    public void Push(Page page, bool animate = true)
     {
         HideKeyboard();
-        if (_stack.Count > 0 && !(_rail != null && _stack.Count == 1)) _stack[^1].Visibility = ViewStates.Gone;
+        var under = _stack.Count > 0 && !(_rail != null && _stack.Count == 1) ? _stack[^1] : null;
         _stack.Add(page);
         _content.AddView(page);
-        Arrive(page, Th.Dp(28));
         if (_rail != null && _stack.Count == 2) page.HideBack();
-        if (_rail == null) _topBar.Visibility = ViewStates.Gone;
+        // the page underneath is only taken away once this one covers it (or was gone from the top meanwhile)
+        void Cover() { if (under != null && _stack.Count > 0 && _stack[^1] != under) under.Visibility = ViewStates.Gone; }
+        if (!animate) { page.Alpha = 1; page.TranslationX = 0; Cover(); return; }
+        // it comes in whole from the right-hand edge, over the screen before it: a page that faded in let the menu's big
+        // words show through it on the way
+        page.Alpha = 1;
+        page.TranslationX = Math.Max(_content.Width, Th.Dp(200));
+        page.Animate()!.TranslationX(0).SetDuration(230).SetInterpolator(Ease)!.WithLayer()!.WithEndAction(new Java.Lang.Runnable(Cover)).Start();
     }
+
+    static readonly Android.Views.Animations.DecelerateInterpolator Ease = new(2f);
 
     public void Pop()
     {
         if (_stack.Count <= Base) return;
         var top = _stack[^1];
         _stack.RemoveAt(_stack.Count - 1);
-        _content.RemoveView(top);
-        top.Closed?.Invoke();
         HideKeyboard();
         var now = _stack[^1];
+        now.Animate()?.Cancel();
+        now.Alpha = 1;
+        now.TranslationX = 0;
         now.Visibility = ViewStates.Visible;
         now.Reload();
-        Arrive(now, -Th.Dp(28));
-        if (_stack.Count == 1) _topBar.Visibility = ViewStates.Visible;
+        // the page on top slides away over the one it uncovers, and is only then taken out
+        top.Animate()?.Cancel();
+        top.Animate()!.TranslationX(Math.Max(_content.Width, Th.Dp(200))).SetDuration(200).SetInterpolator(new Android.Views.Animations.AccelerateInterpolator(1.3f))!.WithLayer()!.WithEndAction(new Java.Lang.Runnable(() =>
+        {
+            _content.RemoveView(top);
+            top.Closed?.Invoke();
+        })).Start();
     }
 
     void HideKeyboard()
@@ -811,6 +844,12 @@ public class MainActivity : Activity
             if (_stack.Count > 0 && !IsDestroyed) _stack[^1].Reload();
         }, 150);
     }
+
+    // a song arrived, was removed or is waiting: the marks in the list on screen follow (raised on any thread)
+    void OnDownloadsChanged() => HalcyonApp.Main.Post(OnLibraryChanged);
+
+    // how far the song being downloaded has got: only the downloads page shows it
+    void OnDownloadProgress() => HalcyonApp.Main.Post(() => { if (_stack.Count > 0 && !IsDestroyed && _stack[^1].ShowsDownloads) _stack[^1].Reload(); });
 
     void OnPlayerError(string message)
     {

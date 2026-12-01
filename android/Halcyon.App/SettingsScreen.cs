@@ -25,7 +25,7 @@ public static class SettingsScreen
             ("lyrics", "Lyrics", "looking lyrics up on LRCLIB"),
             ("display", "Display", "theme, size, visualizer, and which sections are shown"),
             ("home", "Home screen", "make this phone a music player: Phoenix as its home screen"),
-            ("storage", "Storage", "back up and restore"),
+            ("storage", "Storage", "music downloaded from your servers; back up and restore"),
             ("updates", "Updates", "look for a newer Phoenix"),
             ("logs", "Logs", "export what happened, to send when something goes wrong")
         },
@@ -228,6 +228,7 @@ public static class SettingsScreen
 
             }
 
+            if (category == "storage") DownloadScreens.SettingsRows(a, rows, page);
             if (category is "listening" or "storage" or "updates") MoreScreens.SettingsRows(a, rows, page, category);
 
             if (category == "display")

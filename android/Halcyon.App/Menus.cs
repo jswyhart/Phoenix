@@ -59,6 +59,7 @@ public static class Menus
             (tracks.Count == 1 ? "Edit song info…" : $"Edit info for {tracks.Count} songs…", () => EditTracks(a, tracks, false)),
             (tracks.Count == 1 ? "Tags…" : $"Tags for {tracks.Count} songs…", () => EditTags(a, Library.SongTag, tracks.Select(t => t.Id).ToList(), tracks.Count == 1 ? "Tags: " + tracks[0].Title : $"Tags for {tracks.Count} songs")),
         };
+        items.InsertRange(3, DownloadScreens.MenuItems(a, () => tracks));   // a server's song: keep it on this phone
         var album = Catalog.AlbumOf(tracks[0]);
         if (album != null)
         {
@@ -76,27 +77,29 @@ public static class Menus
 
     public static void ForAlbum(MainActivity a, Album al)
     {
-        Ui.Menu(a, al.Title,
+        Ui.Menu(a, al.Title, new (string, Action)[] {
             ("Play album", () => P.PlayTracks(al.Tracks)),
             ("Shuffle", () => P.PlayShuffled(al.Tracks)),
             ("Add to now playing", () => P.EnqueueTracks(al.Tracks)),
             ("Add to playlist…", () => AddToPlaylist(a, () => al.Tracks)),
+            }.Concat(DownloadScreens.MenuItems(a, () => al.Tracks)).Concat(new (string, Action)[] {
             (Lib.IsPinned("album", al.Key) ? "Unpin from quickplay" : "Pin to quickplay", () => Lib.TogglePin("album", al.Key, al.Title)),
             ("Find album info on Discogs…", () => a.Push(Screens.Discogs(a, al))),
             ("Edit album info…", () => EditTracks(a, al.Tracks, true)),
-            ("Tags for the album's songs…", () => EditTags(a, Library.SongTag, al.Tracks.Select(t => t.Id).ToList(), "Tags: " + al.Title)));
+            ("Tags for the album's songs…", () => EditTags(a, Library.SongTag, al.Tracks.Select(t => t.Id).ToList(), "Tags: " + al.Title)) }).ToArray());
     }
 
     public static void ForArtist(MainActivity a, string artist)
     {
         var tracks = Catalog.AlbumsOf(artist).SelectMany(x => x.Tracks).ToList();
-        Ui.Menu(a, artist,
+        Ui.Menu(a, artist, new (string, Action)[] {
             ("Play all", () => P.PlayTracks(tracks)),
             ("Shuffle", () => P.PlayShuffled(tracks)),
             ("Play smart mix", () => P.PlayTracks(Lib.SmartMix(artist))),
             ("Add to now playing", () => P.EnqueueTracks(tracks)),
             ("Add to playlist…", () => AddToPlaylist(a, () => tracks)),
-            (Lib.IsPinned("artist", artist) ? "Unpin from quickplay" : "Pin to quickplay", () => Lib.TogglePin("artist", artist, artist)));
+            }.Concat(DownloadScreens.MenuItems(a, () => tracks)).Append(
+            (Lib.IsPinned("artist", artist) ? "Unpin from quickplay" : "Pin to quickplay", () => Lib.TogglePin("artist", artist, artist))).ToArray());
     }
 
     public static void ForVideos(MainActivity a, List<VideoItem> videos, List<VideoItem>? context = null)

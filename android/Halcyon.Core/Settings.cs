@@ -155,6 +155,8 @@ public class Settings
     public List<long> ResumeTracks { get; set; } = new();
     public int ResumeIndex { get; set; }
     public long ResumeMs { get; set; }
+    /// <summary>Android: songs from a Plex or Jellyfin server are downloaded only while on Wi-Fi, never over mobile data.</summary>
+    public bool DownloadWifiOnly { get; set; } = true;
     public string SyncHost { get; set; } = "";   // address of the Halcyon PC to copy music from, e.g. 192.168.1.20:47800
     public string SyncPcId { get; set; } = "";   // the paired PC's lasting id, to find it again when its address changes
     public string SyncPcName { get; set; } = "";

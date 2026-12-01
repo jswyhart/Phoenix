@@ -269,6 +269,18 @@ public class JellyfinClient
             : $"{S.JellyfinUrl}/Audio/{id}/stream.mp3?DeviceId={S.DeviceId}&AudioCodec=mp3&AudioBitRate=320000&api_key={S.JellyfinToken}{Start(startMs)}{NewSession()}";
     }
 
+    /// <summary>
+    /// Where a song is downloaded from, to keep on this device: the original file when the phone can play it, else the
+    /// server's MP3 conversion. It has a play session of its own, so it neither stops nor is stopped by what is playing.
+    /// </summary>
+    public string DownloadUrl(string location)
+    {
+        var id = ItemId(location);
+        return IsDirect(location)
+            ? $"{S.JellyfinUrl}/Audio/{id}/stream?static=true&api_key={S.JellyfinToken}"
+            : $"{S.JellyfinUrl}/Audio/{id}/stream.mp3?DeviceId={S.DeviceId}&AudioCodec=mp3&AudioBitRate=320000&api_key={S.JellyfinToken}&PlaySessionId={Guid.NewGuid():N}";
+    }
+
     /// <summary>The original file, served with range requests (seekable in place).</summary>
     public string DirectVideoUrl(string location) => $"{S.JellyfinUrl}/Videos/{ItemId(location)}/stream?static=true&api_key={S.JellyfinToken}";
 

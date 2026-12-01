@@ -51,11 +51,15 @@ Added
     instead of Android's panel (in other apps Android's panel still shows).
   · The pull-down's volume slider follows the finger smoothly instead of in steps, and the
     panel slides more evenly. The main menu no longer has a scroll bar beside it.
-  · Android's own pull-down and app switcher can be kept out of the way (Settings → Home screen),
-    in one of two ways. "Keep them out of the way": switch Phoenix on under Android's
-    Accessibility settings, and Android's pull-down is closed again when it opens over Phoenix,
-    and its app switcher gives way to Phoenix's "apps" page with the recent apps first. Phoenix
-    is only told which screen is in front; it can't read the screen. "Lock the phone down to
+  · Android's own pull-down can be kept out of the way (Settings → Home screen), in one of two
+    ways. "Keep Android's pull-down away": switch Phoenix on under Android's Accessibility
+    settings, and Android's pull-down is closed again when it opens over Phoenix, which shows
+    its own. Phoenix can't read the screen.
+    Android's app switcher is left as it is (turning it away in favour of Phoenix's "apps" made
+    the screen flash, as it can only be done once the switcher has opened). "Paint the app
+    switcher in Phoenix's colour" makes the phone's wallpaper, which the switcher shows behind
+    its cards, Phoenix's background colour, so the switcher matches.
+    "Lock the phone down to
     Phoenix": on a freshly reset phone with no accounts, one command from a computer
     (adb shell dpm set-device-owner com.halcyon.player/.Admin) makes Phoenix the phone's device
     owner; Android's status bar, pull-down, notifications and app switcher are then switched off
@@ -63,14 +67,49 @@ Added
     adb shell am broadcast -a com.halcyon.player.RELEASE -n com.halcyon.player/.Release
   Android's own settings pages and its small confirmation boxes can't be restyled by an app;
   they stay as Android draws them.
-- Android: moving between screens is animated: a page fades in while sliding a little way, from
-  the right going forward and from the left going back.
+- Android, as the home screen: the Home button takes the menu back to its top as well.
+- Android, as the home screen: a page's name that is too long for the screen runs off the edge
+  and fades out, as on a Zune, instead of being cut to "more ton…".
+- Android: the line under a page's name runs onto a second line on a phone instead of being cut
+  off (an album's "downloaded" at its end didn't show).
+- Android Auto: when an album or playlist has played to its end, pressing play starts it again
+  from the beginning (it used to do nothing). The same goes for a headset's or the car's play
+  button.
+- Android: moving between screens is animated: a page slides in from the right over the one
+  before it, and slides away again going back. The screen underneath stays on show until it is
+  covered. On a phone the menu is no longer rebuilt each time a section is opened and its bar
+  (the name and search) is covered by the page rather than taken away first, so nothing flashes
+  or jumps and the menu stays where it was scrolled to.
 - Android: search is on every page of the phone layout (a button beside the page's name); it
   used to be on the menu only.
 - Android, as the home screen: scanning the pairing code in the computer's Phoenix settings with
   "scan a code" pairs straight away, without opening a browser page first.
 - Android: the bars at the top and bottom of the screen (the clock and battery, and the
   navigation buttons) are the colour of Phoenix's own background instead of black or grey.
+- Android: music from a Plex or Jellyfin server can be downloaded and kept on the phone, so it
+  plays from the phone instead of being streamed: no data is used, and it plays when the server
+  can't be reached.
+  · Hold down a server's album, playlist, artist or song and choose "Download", or tap
+    "download" at the top of an album's or playlist's page. The same place then offers "Cancel
+    download" while it is on its way and "Remove download" once it is there.
+  · In lists, a downloaded song has "↓" before its length ("…" while it waits), and an album
+    says "downloaded" or "3 of 12 downloaded". Music's "show" has "downloaded", and "on this
+    phone" now includes what has been downloaded.
+  · A downloads page (quickplay → downloads, or Settings → Storage → downloaded music) shows the
+    song arriving with how far it has got, what is waiting, and the albums on the phone with the
+    room each takes, the total and the room left. From there a download can be cancelled, an
+    album removed, or everything removed. The line at the bottom of the screen says how the
+    downloading is going from any page.
+  · "Download over Wi-Fi only" (Settings → Storage, and on the downloads page) is on to begin
+    with: off Wi-Fi, downloads wait and carry on by themselves once the phone is back on it.
+  · Downloads are kept in Phoenix's own storage and are still there after a restart; what was
+    still waiting carries on. A song counts as downloaded only once the whole file has arrived:
+    one that was cut short is thrown away and fetched again, never played. Its cover is kept
+    with it. A song the phone can't play as it is is kept as the MP3 the Jellyfin server makes
+    of it. If the server or the network goes away the rest wait, and are tried again when the
+    network changes or Phoenix is opened.
+  · Downloading goes on while Phoenix is open or playing; Android may pause it when Phoenix has
+    been in the background for a while with nothing playing.
 
 Fixed
 - Android: the keyboard stayed up after a search, over the results and over the page a result

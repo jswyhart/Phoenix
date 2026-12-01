@@ -510,6 +510,18 @@ public class Player
         StateChanged?.Invoke();
     }
 
+    /// <summary>
+    /// The queue played to its end (or was stopped) and is still there: plays it again from the start, in a new
+    /// shuffled order if shuffle is on. False if there is nothing to play again.
+    /// </summary>
+    public bool PlayAgain()
+    {
+        if (Current != null || Queue.Count == 0) return false;
+        BuildOrder(_shuffle ? new Random().Next(Queue.Count) : 0);
+        PlayAt(_order[0]);
+        return true;
+    }
+
     public void Next(bool auto = false)
     {
         // "stop after this one": the next item is made ready, but left paused
@@ -575,7 +587,15 @@ public class Player
 
     // ---------- item factories ----------
 
-    public static PlayItem From(Track t) => new()
+    public static PlayItem From(Track t) => App.Downloads?.FileFor(t) is { } file
+        // downloaded from its server: played from the file here, with nothing asked of the server
+        // (should the file be gone after all, it is streamed as before)
+        ? new PlayItem
+        {
+            Title = t.Title, Subtitle = t.Artist, Album = t.Album, ArtPath = t.ArtPath, DurationMs = t.DurationMs, Track = t, Url = file,
+            Fallback = () => t.Source == "plex" ? App.Plex.PartUrl(t.Location) : App.Jellyfin.AudioUrl(t.Location)
+        }
+        : new()
     {
         Title = t.Title, Subtitle = t.Artist, Album = t.Album, ArtPath = t.ArtPath, DurationMs = t.DurationMs, Track = t,
         Url = t.Source switch { "jellyfin" => JellyfinClient.IsDirect(t.Location) ? App.Jellyfin.AudioUrl(t.Location) : "", "plex" => App.Plex.PartUrl(t.Location), "pc" => SyncClient.StreamUrl(t.Location), _ => t.Location },

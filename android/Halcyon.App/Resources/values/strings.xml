@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="guard_about">While Phoenix is the home screen: closes Android\'s pull-down when it opens over Phoenix, and shows Phoenix\'s own list of apps in place of Android\'s app switcher. It is only told which screen comes to the front; it cannot read what is on screen.</string>
+  <string name="guard_about">While Phoenix is the home screen: closes Android\'s pull-down when it opens over Phoenix, which shows its own. It cannot read what is on screen.</string>
 </resources>

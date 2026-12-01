@@ -25,6 +25,8 @@ public static class App
     public static PlexClient Plex = null!;
     public static DiscogsClient Discogs = null!;
     public static SyncClient Sync = null!;
+    /// <summary>Songs from a server kept on this device.</summary>
+    public static Downloads Downloads = null!;
     /// <summary>Where music copied from the PC is kept (inside a scanned music folder).</summary>
     public static string SyncDir = "";
 
@@ -58,6 +60,7 @@ public static class App
         Discogs = new DiscogsClient();
         Sync = new SyncClient();
         if (SyncDir == "") SyncDir = Path.Combine(dataDir, "synced");
+        Downloads = new Downloads(Lib.Db, Lib);
         Player = new Player(engine);
     }
 

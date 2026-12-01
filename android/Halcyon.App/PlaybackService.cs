@@ -401,7 +401,12 @@ public class PlaybackService : MediaBrowserService
 
     class SessionCallback : AMS.MediaSession.Callback
     {
-        public override void OnPlay() { if (!App.Player.IsPlaying && App.Player.Current != null) App.Player.Toggle(); }
+        // Play after the album or playlist has run out (Android Auto, a headset, the car's own button): it starts again
+        public override void OnPlay()
+        {
+            if (App.Player.Current == null) App.Player.PlayAgain();
+            else if (!App.Player.IsPlaying) App.Player.Toggle();
+        }
         public override void OnPause() { if (App.Player.IsPlaying) App.Player.Toggle(); }
         public override void OnSkipToNext() => App.Player.Next();
         public override void OnSkipToPrevious() => App.Player.Previous();

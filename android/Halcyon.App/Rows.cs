@@ -260,6 +260,8 @@ public class Page : LinearLayout
 
     /// <summary>Rebuild (not just repaint) when a rating changes: for screens that list liked songs.</summary>
     public bool ReloadOnRatings;
+    /// <summary>The downloads page: redrawn as the song being downloaded arrives.</summary>
+    public bool ShowsDownloads;
     public Func<string>? Subtitle;
     public Func<string>? TitleSource;
     public Action? Closed;
@@ -276,6 +278,15 @@ public class Page : LinearLayout
             // as the phone's home screen, a page's name is much bigger too, as on a Zune
             _title = Ui.Text(a, title.ToLowerInvariant(), HomeScreen.On && !Th.Wide ? 46 : 30, Th.Fg, Th.Light);
             _title.SetPadding(0, 0, Th.Dp(16), Th.Dp(2));
+            if (HomeScreen.On && !Th.Wide)
+            {
+                // a name too long for the screen at this size runs off the edge and fades out, as on a Zune, rather
+                // than losing its end to "…" after nine letters
+                _title.Ellipsize = null;
+                _title.SetHorizontallyScrolling(true);
+                _title.HorizontalFadingEdgeEnabled = true;
+                _title.SetFadingEdgeLength(Th.Dp(40));
+            }
             _back = Ui.Icon(a, IconKind.Back, Th.Fg, 22, a.Pop, 12);
             var head = Ui.RowOf(a, _back, _title);
             head.SetPadding(Th.Dp(2), Th.Dp(2), 0, 0);
@@ -289,7 +300,7 @@ public class Page : LinearLayout
             }
             AddView(head, Ui.Fill());
         }
-        _subtitle = Ui.Text(a, "", 13, Th.FgDim);
+        _subtitle = Ui.Text(a, "", 13, Th.FgDim, null, 2);   // a second line when it must: its end (where an album says "downloaded") used to be cut off on a phone
         _subtitle.SetPadding(Th.Dp(16), 0, Th.Dp(16), Th.Dp(4));
         _subtitle.Visibility = ViewStates.Gone;
         AddView(_subtitle, Ui.Fill());
@@ -450,6 +461,9 @@ public class Page : LinearLayout
         _back.Visibility = ViewStates.Gone;
         _title.SetPadding(Th.Dp(14), _title.PaddingTop, _title.PaddingRight, _title.PaddingBottom);
     }
+
+    /// <summary>Back to the top of the list (the Home button, on the menu).</summary>
+    public void ToTop() => _list.Post(() => { _list.SetSelection(0); _list.SmoothScrollBy(0, 0); });   // after a reload under way has settled; and stops a fling
 
     /// <summary>Rebuilds the rows from the library.</summary>
     public void Reload()

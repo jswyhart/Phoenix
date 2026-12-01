@@ -60,7 +60,8 @@ public static class Art
             Bitmap? bmp;
             if (path.StartsWith("thumb:")) bmp = VideoFrame(path[6..], sizePx);
             else if (path.StartsWith("pdf:")) bmp = PdfCover(path[4..], sizePx);
-            else if (path.StartsWith("http://") || path.StartsWith("https://")) bmp = Decode(await CachedAsync(path), sizePx);
+            // the cover of music downloaded from a server is kept with it, and needs no server
+            else if (path.StartsWith("http://") || path.StartsWith("https://")) bmp = Decode(App.Downloads.ArtFor(path) ?? await CachedAsync(path), sizePx);
             else bmp = Decode(path, sizePx);
             if (bmp != null) Mem.Put(key, bmp);
             return bmp;

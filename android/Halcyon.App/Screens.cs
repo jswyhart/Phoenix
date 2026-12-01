@@ -28,7 +28,7 @@ public static class Screens
         Title = t.Title,
         Sub = WithTags(Fmt.Join(showArtist ? t.Artist : "", showArtist ? t.Album : ""), Library.SongTag, t.Id),
         Lead = index >= 0 ? (index + 1).ToString() : "",
-        Trail = t.DurationText,
+        Trail = DownloadScreens.Mark(t) + t.DurationText,
         Art = t.ArtPath, ArtShape = art ? 1 : 0,
         Rate = t,
         IsCurrent = () => P.Current?.Track == t,
@@ -38,7 +38,7 @@ public static class Screens
 
     static Row AlbumRow(MainActivity a, Album al) => new()
     {
-        Title = al.Title, Sub = Fmt.Join(al.Artist, al.SourceBadge), Art = al.ArtPath, ArtShape = 1,
+        Title = al.Title, Sub = Fmt.Join(al.Artist, al.SourceBadge, App.Downloads.Mark(al.Tracks)), Art = al.ArtPath, ArtShape = 1,
         Click = () => a.Push(AlbumPage(a, al.Key)),
         Long = () => Menus.ForAlbum(a, al)
     };
@@ -83,6 +83,8 @@ public static class Screens
         }
         var page = new Page(a, "quickplay") { ReloadOnRatings = true };
         var links = new List<(string, Action)> { ("play liked", () => P.PlayTracks(Lib.Liked())), ("shuffle liked", () => P.PlayShuffled(Lib.Liked())), ("shuffle everything", () => P.PlayShuffled(Lib.Tracks)), ("listening stats", () => a.Push(MoreScreens.Stats(a))) };
+        // music kept on this phone from a server: what is here, how much room it takes, and what is on its way
+        if (App.Jellyfin.IsConnected || App.Plex.IsConnected || App.Downloads.Count > 0) links.Add(("downloads", () => a.Push(DownloadScreens.Page(a))));
         if (App.Sync.IsPaired) links.Insert(0, ("remote for the pc", () => RemoteScreen.Open(a)));   // the PC's music, worked from here
         page.Actions(links.ToArray());
         return page.List(() =>
@@ -124,9 +126,11 @@ public static class Screens
         var songSort = new SongSort();
         var view = new ViewChoice("music");
         var albumSorts = new[] { ("", "artist"), ("title", "album title"), ("year", "year"), ("added", "date added"), ("plays", "most played"), ("recent", "last played") };
-        var shows = new[] { ("", "everything"), ("liked", "liked"), ("unplayed", "never played"), ("local", "on this phone"), ("server", "on servers") };
-        bool KeepSong(Track t) => (view.Show switch { "liked" => t.Rating > 0, "unplayed" => t.PlayCount == 0, "local" => t.IsLocal, "server" => !t.IsLocal, _ => true }) && view.Matches(t.Title, t.Artist, t.Album);
-        bool KeepAlbum(Album al) => (view.Show switch { "liked" => al.Tracks.Any(t => t.Rating > 0), "unplayed" => al.Tracks.All(t => t.PlayCount == 0), "local" => al.Source == "local", "server" => al.Source != "local", _ => true })
+        // "on this phone" is what plays with no server: the phone's own files, and what has been downloaded from a server
+        var shows = new[] { ("", "everything"), ("liked", "liked"), ("unplayed", "never played"), ("local", "on this phone"), ("downloaded", "downloaded"), ("server", "on servers") };
+        var dl = App.Downloads;
+        bool KeepSong(Track t) => (view.Show switch { "liked" => t.Rating > 0, "unplayed" => t.PlayCount == 0, "local" => t.IsLocal || dl.IsDownloaded(t), "downloaded" => dl.IsDownloaded(t), "server" => !t.IsLocal, _ => true }) && view.Matches(t.Title, t.Artist, t.Album);
+        bool KeepAlbum(Album al) => (view.Show switch { "liked" => al.Tracks.Any(t => t.Rating > 0), "unplayed" => al.Tracks.All(t => t.PlayCount == 0), "local" => al.Source == "local" || al.Tracks.Any(dl.IsDownloaded), "downloaded" => al.Tracks.Any(dl.IsDownloaded), "server" => al.Source != "local", _ => true })
                                     && (view.Matches(al.Title, al.Artist) || al.Tracks.Any(t => view.Matches(t.Title)));
         var page = new Page(a, "music");
         page.Subtitle = () => Fmt.Join(Fmt.Plural(Catalog.Artists().Count, "artist"), Fmt.Plural(Lib.Albums.Count, "album"), Fmt.Plural(Lib.Tracks.Count, "song"));
@@ -186,7 +190,7 @@ public static class Screens
             ("smart mix", () => P.PlayTracks(Lib.SmartMix(name))), ("more…", () => Menus.ForArtist(a, name)));
         return page.Grid(() => Catalog.AlbumsOf(name).Select(al => new Row
         {
-            Title = al.Title, Sub = Fmt.Join(al.Year > 0 ? al.Year.ToString() : "", al.SourceBadge), Art = al.ArtPath,
+            Title = al.Title, Sub = Fmt.Join(al.Year > 0 ? al.Year.ToString() : "", al.SourceBadge, App.Downloads.Mark(al.Tracks)), Art = al.ArtPath,
             Click = () => a.Push(AlbumPage(a, al.Key)), Long = () => Menus.ForAlbum(a, al)
         }).ToList(), 150, 1f, "Nothing by this artist is left in the collection.");
     }
@@ -199,11 +203,15 @@ public static class Screens
         var page = new Page(a, Find()?.Title ?? "album");
         page.TitleSource = () => Find()?.Title ?? "album";
         page.Subtitle = () => Find() is { } al
-            ? Fmt.Join(al.Artist, al.Year > 0 ? al.Year.ToString() : "", al.Genre, Fmt.Plural(al.Tracks.Count, "song"), Fmt.Time(al.Tracks.Sum(t => t.DurationMs)), al.SourceBadge) : "";
-        page.Actions(("play", () => { if (Find() is { } al) P.PlayTracks(al.Tracks); }), ("shuffle", () => { if (Find() is { } al) P.PlayShuffled(al.Tracks); }),
-            ("discogs", () => { if (Find() is { } al) a.Push(Discogs(a, al)); }), ("more…", () => { if (Find() is { } al) Menus.ForAlbum(a, al); }));
+            ? Fmt.Join(al.Artist, al.Year > 0 ? al.Year.ToString() : "", al.Genre, Fmt.Plural(al.Tracks.Count, "song"), Fmt.Time(al.Tracks.Sum(t => t.DurationMs)), al.SourceBadge, App.Downloads.Mark(al.Tracks)) : "";
+        // a server's album can be kept on this phone: "download", then "cancel download" while it arrives, then "remove download"
+        void SetActions() => page.Actions(new (string, Action)[] { ("play", () => { if (Find() is { } al) P.PlayTracks(al.Tracks); }), ("shuffle", () => { if (Find() is { } al) P.PlayShuffled(al.Tracks); }) }
+            .Concat(DownloadScreens.Links(a, () => Find()?.Tracks ?? new()))
+            .Append(("discogs", () => { if (Find() is { } al) a.Push(Discogs(a, al)); })).Append(("more…", () => { if (Find() is { } al) Menus.ForAlbum(a, al); })).ToArray());
+        SetActions();
         return page.List(() =>
         {
+            SetActions();
             var al = Find();
             if (al == null) return new List<Row>();
             var rows = new List<Row> { new() { Title = al.Title, Sub = al.Artist, Art = al.ArtPath, ArtShape = 1, Click = () => P.PlayTracks(al.Tracks), Long = () => Menus.ForAlbum(a, al) } };
@@ -473,9 +481,10 @@ public static class Screens
                 Title = pl.Name, Sub = Fmt.Plural(Lib.TracksOf(pl).Count, "song"),
                 Art = Lib.TracksOf(pl).Select(t => t.ArtPath).FirstOrDefault(x => x != "") ?? "", ArtShape = 1,
                 Click = () => a.Push(PlaylistPage(a, pl.Name, () => Lib.TracksOf(pl), pl)),
-                Long = () => Ui.Menu(a, pl.Name,
+                Long = () => Ui.Menu(a, pl.Name, new (string, Action)[] {
                     ("Play", () => P.PlayTracks(Lib.TracksOf(pl))),
                     ("Shuffle", () => P.PlayShuffled(Lib.TracksOf(pl))),
+                    }.Concat(DownloadScreens.MenuItems(a, () => Lib.TracksOf(pl))).Concat(new (string, Action)[] {
                     ("Rename…", () => Ui.Ask(a, "Rename playlist", "Playlist name", pl.Name, name =>
                     {
                         if (string.IsNullOrWhiteSpace(name)) return;
@@ -483,7 +492,7 @@ public static class Screens
                         Lib.SavePlaylist(pl);
                     })),
                     (Lib.IsPinned("playlist", pl.Id.ToString()) ? "Unpin from quickplay" : "Pin to quickplay", () => Lib.TogglePin("playlist", pl.Id.ToString(), pl.Name)),
-                    ("Delete", () => Ui.Confirm(a, $"Delete the playlist “{pl.Name}”? The songs stay in your collection.", "Delete", () => Lib.DeletePlaylist(pl))))
+                    ("Delete", () => Ui.Confirm(a, $"Delete the playlist “{pl.Name}”? The songs stay in your collection.", "Delete", () => Lib.DeletePlaylist(pl))) }).ToArray())
             }));
             return rows;
         });
@@ -499,7 +508,7 @@ public static class Screens
         if (playlist != null) page.TitleSource = () => playlist.Name;
         page.Subtitle = () => Fmt.Join(Fmt.Plural(tracks().Count, "song"), Fmt.Time(tracks().Sum(t => t.DurationMs)));
         void SetActions() => page.Actions(new (string, Action)[] { ("play", () => P.PlayTracks(Sorted())), ("shuffle", () => P.PlayShuffled(Sorted())), SortLink(a, sort, () => page.Reload()) }
-            .Concat(page.Opts(view, Opts.None, shows)).ToArray());
+            .Concat(DownloadScreens.Links(a, tracks)).Concat(page.Opts(view, Opts.None, shows)).ToArray());
         SetActions();
         return page.List(() =>
         {

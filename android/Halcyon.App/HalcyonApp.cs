@@ -39,6 +39,7 @@ public class HalcyonApp : Application
         App.Init(FilesDir!.AbsolutePath, Engine, DefaultSettings);
         // a theme never chosen by hand follows the phone (it used to start out light)
         if (!App.Settings.ThemePicked && App.Settings.Theme == "light") { App.Settings.Theme = "system"; App.Settings.Save(); }
+        DownloadScreens.Start(this);   // music being downloaded from a server carries on, when the phone is on Wi-Fi
         App.Resume();   // pick up where you left off: the queue, paused where it was
         // and kept up to date as it goes, since Android may end Phoenix without warning (a new version installed, memory short)
         App.Player.CurrentChanged += KeepQueue;

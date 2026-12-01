@@ -7,12 +7,15 @@ using Android.Views.Accessibility;
 namespace Halcyon.Droid;
 
 /// <summary>
-/// Keeps Android's own pull-down and app switcher out of the way while Phoenix is the phone's home screen, on a phone
-/// that hasn't been handed over to Phoenix entirely (see <see cref="LockDown"/>). Android only lets an "accessibility
-/// service" do this, which the user switches on by hand in Android's settings. It watches which screen comes to the
-/// front and nothing else: it cannot read what is on screen (canRetrieveWindowContent is off).
-///   · Android's pull-down opened over Phoenix: it is closed again (Phoenix shows its own).
-///   · Android's app switcher opened: Phoenix comes back instead, on its "apps" page with the recent apps first.
+/// Keeps Android's own pull-down out of the way while Phoenix is the phone's home screen, on a phone that hasn't been
+/// handed over to Phoenix entirely (see <see cref="LockDown"/>). Android only lets an "accessibility service" do
+/// this, which the user switches on by hand in Android's settings. It cannot read what is on screen
+/// (canRetrieveWindowContent is off). When Android's pull-down opens over Phoenix it is closed again (Phoenix shows
+/// its own).
+///
+/// Android's app switcher is left alone. It used to be turned away in favour of Phoenix's "apps" page, but that can
+/// only be done once the switcher has already opened, so the screen flashed however it was covered up. Its backdrop
+/// is the phone's wallpaper, which Phoenix can paint in its own colour instead (see HomeScreen.PaintWallpaper).
 /// </summary>
 [Service(Name = "com.halcyon.player.Guard", Label = "Phoenix", Exported = true, Permission = "android.permission.BIND_ACCESSIBILITY_SERVICE")]
 [IntentFilter(new[] { "android.accessibilityservice.AccessibilityService" })]
@@ -20,7 +23,6 @@ namespace Halcyon.Droid;
 public class Guard : AccessibilityService
 {
     static Guard? _live;
-    static bool _switch;
 
     /// <summary>Switched on in Android's accessibility settings, and running.</summary>
     public static bool Live => _live != null;
@@ -29,24 +31,7 @@ public class Guard : AccessibilityService
     public override bool OnUnbind(Intent? intent) { _live = null; return base.OnUnbind(intent); }
     public override void OnInterrupt() { }
 
-    public override void OnAccessibilityEvent(AccessibilityEvent? e)
-    {
-        if (e == null || e.EventType != EventTypes.WindowStateChanged || !HomeScreen.On) return;
-        // Android's app switcher is the same screen on every phone, whichever app is the home screen
-        if (e.ClassName?.ToString()?.Contains("RecentsActivity") == true)
-        {
-            _switch = true;
-            PerformGlobalAction(GlobalAction.Home);
-        }
-    }
-
-    /// <summary>True once after Android's app switcher was turned away: Phoenix then shows its own.</summary>
-    public static bool TakeSwitch()
-    {
-        var was = _switch;
-        _switch = false;
-        return was;
-    }
+    public override void OnAccessibilityEvent(AccessibilityEvent? e) { }
 
     /// <summary>Closes Android's pull-down if it is open (Android 12 and later; nothing happens otherwise).</summary>
     public static void DismissShade()

@@ -81,6 +81,24 @@ public static class HomeScreen
     }
 
     /// <summary>The settings rows (settings → home screen).</summary>
+    /// <summary>
+    /// Makes the phone's wallpaper (home and lock screen) one plain colour, Phoenix's background. With Phoenix as the
+    /// home screen the wallpaper is only ever seen behind the cards of Android's app switcher, which then matches.
+    /// </summary>
+    public static void PaintWallpaper(MainActivity a)
+    {
+        try
+        {
+            var size = a.Resources!.DisplayMetrics!;
+            var picture = Android.Graphics.Bitmap.CreateBitmap(Math.Max(size.WidthPixels, 16), Math.Max(size.HeightPixels, 16), Android.Graphics.Bitmap.Config.Rgb565!)!;
+            picture.EraseColor(Th.Bg);
+            Android.App.WallpaperManager.GetInstance(a)!.SetBitmap(picture);
+            picture.Recycle();
+            Ui.Toast(a, "Android's app switcher now has Phoenix's colour behind it");
+        }
+        catch (Exception ex) { Ui.Alert(a, "The wallpaper couldn't be changed: " + ex.Message); }
+    }
+
     public static void SettingsRows(MainActivity a, List<Row> rows, Page page)
     {
         var isHome = IsHome(a);
@@ -128,11 +146,17 @@ public static class HomeScreen
             {
                 rows.Add(new Row
                 {
-                    Title = "keep them out of the way", Trail = Guard.Live ? "on" : "off",
+                    Title = "keep Android's pull-down away", Trail = Guard.Live ? "on" : "off",
                     Sub = Guard.Live
-                        ? "Android's pull-down is closed when it opens over Phoenix, and its app switcher gives way to Phoenix's “apps”"
-                        : "switch Phoenix on under Android's Accessibility settings (installed apps). It is only told which screen is in front; it can't read the screen.",
+                        ? "Android's pull-down is closed when it opens over Phoenix, which shows its own"
+                        : "switch Phoenix on under Android's Accessibility settings (installed apps): Android's pull-down is then closed when it opens over Phoenix. It can't read the screen.",
                     Click = () => Start(a, new Intent(Android.Provider.Settings.ActionAccessibilitySettings))
+                });
+                rows.Add(new Row
+                {
+                    Title = "paint the app switcher in Phoenix's colour…", Sub = "Android's app switcher shows the phone's wallpaper behind its cards: this makes the wallpaper Phoenix's background colour",
+                    Click = () => Ui.Confirm(a, "Replace the phone's wallpaper with Phoenix's background colour?\n\nAndroid's app switcher shows the wallpaper behind its cards, so it then matches Phoenix. " +
+                                                "The wallpaper there now is replaced (home and lock screen); do it again after changing Phoenix's theme.", "Replace", () => PaintWallpaper(a))
                 });
                 rows.Add(new Row
                 {
@@ -392,10 +416,19 @@ public static class HomeScreen
     /// <summary>Every app the phone would show on its home screen, apart from Phoenix, by name.</summary>
     static List<(string Label, ComponentName Component)> Apps(Context c)
     {
-        // asked for often (the menu, the apps page): the answer is kept for a few seconds
-        if (_apps != null && System.Environment.TickCount64 - _appsAt < 5000) return _apps;
-        _apps = FindApps(c);
-        _appsAt = System.Environment.TickCount64;
+        // Asked for often (the menu, the apps page), and slow to find out: the last answer is given at once, and when
+        // it is more than a few seconds old it is brought up to date in the background for the next time.
+        if (_apps == null) { _apps = FindApps(c); _appsAt = System.Environment.TickCount64; return _apps; }
+        if (System.Environment.TickCount64 - _appsAt > 5000 && !_appsLooking)
+        {
+            _appsLooking = true;
+            var app = c.ApplicationContext!;
+            Task.Run(() =>
+            {
+                try { var found = FindApps(app); _apps = found; _appsAt = System.Environment.TickCount64; }
+                finally { _appsLooking = false; }
+            });
+        }
         return _apps;
     }
     /// <summary>The packages of every app that can be opened from the home screen.</summary>
@@ -403,6 +436,7 @@ public static class HomeScreen
 
     static List<(string Label, ComponentName Component)>? _apps;
     static long _appsAt;
+    static volatile bool _appsLooking;
 
     static List<(string Label, ComponentName Component)> FindApps(Context c)
     {

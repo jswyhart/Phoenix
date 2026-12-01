@@ -331,6 +331,159 @@ Section("plex: moves to an address of the server that answers");
 }
 
 // ------------------------------------------------------------------
+Section("downloads: server songs kept on the device");
+{
+    // a pretend server: whole songs, one that is cut short, one that is not there, and a cover
+    var srv = new System.Net.HttpListener();
+    var srvPort = 20000 + Random.Shared.Next(900);
+    var at = $"http://127.0.0.1:{srvPort}";
+    srv.Prefixes.Add(at + "/");
+    srv.Start();
+    var song = Enumerable.Range(0, 300_000).Select(i => (byte)i).ToArray();
+    var slow = new SemaphoreSlim(0);
+    var artAsked = 0;
+    _ = Task.Run(async () =>
+    {
+        while (srv.IsListening)
+            try
+            {
+                var ctx = await srv.GetContextAsync();
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var res = ctx.Response;
+                        switch (ctx.Request.Url!.AbsolutePath)
+                        {
+                            case "/song": res.ContentType = "audio/flac"; res.ContentLength64 = song.Length; res.OutputStream.Write(song); break;
+                            case "/converted": res.ContentType = "audio/mpeg"; res.SendChunked = true; res.OutputStream.Write(song, 0, 1000); break;
+                            case "/art": artAsked++; res.ContentType = "image/jpeg"; res.OutputStream.Write(new byte[] { 1, 2, 3 }); break;
+                            case "/short": res.ContentLength64 = song.Length; res.OutputStream.Write(song, 0, 5000); res.OutputStream.Flush(); res.Abort(); return;
+                            case "/slow": res.ContentLength64 = song.Length; res.OutputStream.Write(song, 0, 5000); res.OutputStream.Flush(); await slow.WaitAsync(); res.Abort(); return;
+                            default: res.StatusCode = 404; break;
+                        }
+                        res.Close();
+                    }
+                    catch { }
+                });
+            }
+            catch { }
+    });
+
+    var dl = App.Downloads;
+    var path = new Dictionary<string, string> { ["t1"] = "/song", ["t2"] = "/converted" };
+    dl.AddressOf = t => Task.FromResult(at + path.GetValueOrDefault(t.SourceId, "/gone"));
+    async Task Settle() { for (var i = 0; i < 400 && (dl.Current != null || (dl.Waiting.Count > 0 && dl.Paused == "")); i++) await Task.Delay(25); await Task.Delay(50); }
+
+    var d1 = App.Lib.Tracks.First(t => t.SourceId == "t1");
+    var d2 = App.Lib.Tracks.First(t => t.SourceId == "t2");
+    d1.ArtPath = d2.ArtPath = at + "/art";
+    Check(!dl.IsDownloaded(d1) && dl.FileFor(d1) == null && dl.Mark(new[] { d1, d2 }) == "", "nothing is downloaded to begin with");
+    Check(dl.Add(new[] { d1, d2, one }) == 2, "server songs are queued; a song already on the phone is not");
+    Check(dl.Add(new[] { d1 }) == 0, "a song already waiting is not queued twice");
+    await Settle();
+    var f1 = dl.FileFor(d1);
+    Check(dl.IsDownloaded(d1) && f1 != null && File.ReadAllBytes(f1!).SequenceEqual(song), "the whole file is kept on the device");
+    Check(f1 != null && f1.StartsWith(dl.Folder) && f1.EndsWith(".flac"), "it lives in the app's own downloads folder, named for what it is: " + f1);
+    Check(dl.FileFor(d2)?.EndsWith(".mp3") == true && new FileInfo(dl.FileFor(d2)!).Length == 1000, "a song the server converts is kept as the MP3 it sends");
+    Check(dl.Count == 2 && dl.Bytes == song.Length + 1000 && !dl.Active, "the count and the room they take add up");
+    Check(dl.Mark(new[] { d1, d2 }) == "downloaded" && dl.Mark(new[] { d1, one }) == "downloaded", "a list of songs is marked as downloaded");
+    var local = Player.From(d1);
+    Check(local.Url == f1 && local.Resolve == null && local.SeekUrl == null, "a downloaded song plays from its file, asking nothing of the server");
+    Check(Player.From(d2) is { SeekUrl: null, Resolve: null } conv && conv.Url == dl.FileFor(d2), "a converted song too, and it can be skipped through in place");
+    var cover = dl.ArtFor(d1.ArtPath);
+    Check(cover != null && File.ReadAllBytes(cover!).Length == 3 && artAsked == 1, "the cover is kept too, once for the album");
+    Check(Downloads.Size(song.Length + 1000) == "293 KB" && Downloads.Size(3L << 30) == "3 GB" && Downloads.Size(85L << 20) == "85 MB", "sizes in words");
+
+    // a download that is cut short is not a download
+    var d3 = new Track { Source = "plex", SourceId = "p-short", Location = "/library/parts/9/file.mp3", Title = "Cut Short" };
+    path["p-short"] = "/short";
+    dl.Add(new[] { d3 });
+    await Settle();
+    Check(!dl.IsDownloaded(d3) && dl.FileFor(d3) == null, "a download that was cut short is not kept");
+    Check(Player.From(d3).Url.Contains("/library/parts/9/file.mp3"), "and the song still streams");
+    Check(!Directory.EnumerateFiles(dl.Folder, "*.part", SearchOption.AllDirectories).Any(), "no half-written file is left behind");
+    Check(dl.Paused != "" && dl.Waiting.Count == 1 && dl.IsWaiting(d3) && dl.LastError.Contains("Cut Short"), "it stays waiting, and says why: " + dl.Paused);
+    path["p-short"] = "/song";
+    dl.Kick();
+    await Settle();
+    Check(dl.IsDownloaded(d3) && dl.FileFor(d3)!.EndsWith(".mp3") && dl.Paused == "", "the next try gets it");
+
+    // a song the server no longer has is given up on; the rest carry on
+    var d4 = new Track { Source = "plex", SourceId = "p-gone", Location = "/library/parts/10/file.flac", Title = "Gone" };
+    var d5 = new Track { Source = "plex", SourceId = "p-five", Location = "/library/parts/11/file.flac", Title = "Five" };
+    path["p-five"] = "/song";
+    dl.Add(new[] { d4, d5 });
+    await Settle();
+    Check(!dl.IsDownloaded(d4) && !dl.IsWaiting(d4) && dl.IsDownloaded(d5) && dl.LastError.Contains("404"), "a song the server doesn't have is dropped, and the next one downloads");
+
+    // Wi-Fi only
+    var d6 = new Track { Source = "jellyfin", SourceId = "j-six", Location = "j-six|direct", Title = "Six" };
+    path["j-six"] = "/song";
+    var wifi = false;
+    dl.OnWifi = () => wifi;
+    Check(App.Settings.DownloadWifiOnly, "Wi-Fi only is on unless switched off");
+    dl.Add(new[] { d6 });
+    await Settle();
+    Check(!dl.IsDownloaded(d6) && dl.IsWaiting(d6) && dl.Paused == "waiting for Wi-Fi" && dl.StatusText.Contains("Wi-Fi"), "off Wi-Fi, a download waits: " + dl.StatusText);
+    Check(dl.Mark(new[] { d6 }) == "waiting for Wi-Fi", "and is marked as waiting for Wi-Fi");
+    wifi = true;
+    dl.Kick();
+    await Settle();
+    Check(dl.IsDownloaded(d6), "back on Wi-Fi, it downloads");
+    wifi = false;
+    App.Settings.DownloadWifiOnly = false;
+    var d7 = new Track { Source = "jellyfin", SourceId = "j-seven", Location = "j-seven|direct", Title = "Seven" };
+    path["j-seven"] = "/song";
+    dl.Add(new[] { d7 });
+    await Settle();
+    Check(dl.IsDownloaded(d7), "with Wi-Fi only switched off, mobile data will do");
+    App.Settings.DownloadWifiOnly = true;
+    wifi = true;
+
+    // cancelling the one in progress, and one that waits
+    var d8 = new Track { Source = "jellyfin", SourceId = "j-eight", Location = "j-eight|direct", Title = "Eight" };
+    var d9 = new Track { Source = "jellyfin", SourceId = "j-nine", Location = "j-nine|direct", Title = "Nine" };
+    path["j-eight"] = "/slow"; path["j-nine"] = "/song";
+    dl.Add(new[] { d8, d9 });
+    for (var i = 0; i < 200 && dl.Progress.Got == 0; i++) await Task.Delay(25);
+    Check(dl.Current == d8 && dl.Progress is { Got: > 0, Total: 300_000 } && dl.StatusText.StartsWith("downloading 1 of 2: Eight"), "progress is reported: " + dl.StatusText);
+    dl.Cancel(new[] { d9 });
+    Check(!dl.IsWaiting(d9) && dl.Waiting.Count == 0, "a waiting song can be cancelled");
+    dl.Cancel(new[] { d8 });
+    await Settle();
+    slow.Release();
+    Check(!dl.IsDownloaded(d8) && !dl.IsWaiting(d8) && !dl.Active && !Directory.EnumerateFiles(dl.Folder, "*.part", SearchOption.AllDirectories).Any(), "the one in progress can be cancelled, and leaves nothing behind");
+
+    // an app restart: what was downloaded is still there, what was waiting carries on, half-written files are swept away
+    wifi = false;
+    dl.Add(new[] { d2 });   // already here: nothing
+    dl.Remove(new[] { d1 });
+    Check(!dl.IsDownloaded(d1) && !File.Exists(f1!) && Player.From(d1).Url.Contains("static=true"), "a removed download streams again, and its file is gone");
+    Check(dl.ArtFor(d2.ArtPath) != null, "the album's cover stays while another of its songs is downloaded");
+    dl.Add(new[] { d1 });
+    await Settle();
+    Check(dl.IsWaiting(d1) && !dl.IsDownloaded(d1), "waiting for Wi-Fi as the app closes");
+    File.WriteAllBytes(Path.Combine(dl.Folder, "jellyfin", "half.part"), new byte[10]);
+    File.Delete(dl.FileFor(d6)!);
+    var again = new Downloads(App.Lib.Db, App.Lib) { AddressOf = dl.AddressOf };
+    Check(again.IsDownloaded(d2) && again.FileFor(d2) != null && again.IsDownloaded(d3), "downloads are still there after a restart");
+    Check(!File.Exists(Path.Combine(dl.Folder, "jellyfin", "half.part")), "a half-written file from before is swept away");
+    Check(!again.IsDownloaded(d6), "a download whose file has gone is no longer one");
+    Check(again.IsWaiting(d1) && again.Waiting.Count == 1, "what was waiting is still waiting after a restart");
+    again.Kick();
+    for (var i = 0; i < 200 && !again.IsDownloaded(d1); i++) await Task.Delay(25);
+    Check(again.IsDownloaded(d1), "and carries on once it may");
+    var all = again.Count;
+    Check(again.RemoveAll() == all && again.Count == 0 && again.Bytes == 0 && again.ArtFor(d2.ArtPath) == null, "everything can be removed at once, covers too");
+    Check(!Directory.EnumerateFiles(again.Folder, "*", SearchOption.AllDirectories).Any(), "and nothing is left in the folder");
+    App.Downloads = again;
+    dl.CancelAll();
+    d1.ArtPath = d2.ArtPath = "";
+    srv.Stop();
+}
+
+// ------------------------------------------------------------------
 Section("podcasts");
 var rss = """
     <?xml version="1.0"?>
