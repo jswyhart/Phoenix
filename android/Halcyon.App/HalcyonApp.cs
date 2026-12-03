@@ -35,9 +35,29 @@ public class HalcyonApp : Application
             if (dir == null) return;
             if (qualcomm) Android.Systems.Os.Setenv("ADSP_LIBRARY_PATH", dir + ";/system/lib/rfsa/adsp;/system/vendor/lib/rfsa/adsp;/dsp", true);
             Halcyon.Services.AutoEqAi.UseOnnxRuntime(dir, qualcomm);
+            if (Halcyon.Services.AutoEqAi.Qualcomm) UnpackNpuModel();
             if (Halcyon.Services.AutoEqAi.Qualcomm) Halcyon.Services.AppLog.Info("The Qualcomm NPU is used for the AI model");
         }
         catch (Exception ex) { Halcyon.Services.AppLog.Error("Couldn't set up the Qualcomm NPU", ex); }
+    }
+
+    /// <summary>
+    /// The quantized YAMNet packed with the app (Assets/yamnet-npu.onnx), for the Snapdragons whose NPU doesn't do
+    /// floating point: put where the model code looks for it, again after each update of the app.
+    /// </summary>
+    void UnpackNpuModel()
+    {
+        try
+        {
+            var target = Halcyon.Services.AutoEqAi.NpuModelFile;
+            var updated = DateTimeOffset.FromUnixTimeMilliseconds(PackageManager!.GetPackageInfo(PackageName!, 0)!.LastUpdateTime).UtcDateTime;
+            if (System.IO.File.Exists(target) && System.IO.File.GetLastWriteTimeUtc(target) >= updated) return;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
+            using (var from = Assets!.Open("yamnet-npu.onnx"))
+            using (var to = System.IO.File.Create(target + ".part")) from.CopyTo(to);
+            System.IO.File.Move(target + ".part", target, true);
+        }
+        catch (Exception ex) { Halcyon.Services.AppLog.Error("Couldn't unpack the NPU's model", ex); }
     }
 
     public override void OnCreate()
@@ -65,6 +85,7 @@ public class HalcyonApp : Application
         App.Resume();   // pick up where you left off: the queue, paused where it was
         // and kept up to date as it goes, since Android may end Phoenix without warning (a new version installed, memory short)
         App.Player.CurrentChanged += KeepQueue;
+        App.Lib.Changed += () => Main.Post(DropDeletedSongs);
         App.Player.StateChanged += () => { if (!App.Player.IsPlaying) KeepQueue(); };
         Engine.ApplyEqualizer();
         // the auto equalizer: songs are measured with the phone's own decoders, the first time they play if not before
@@ -73,6 +94,23 @@ public class HalcyonApp : Application
         Halcyon.Services.AutoEq.Measured += t => Main.Post(() => { if (App.Player.Current?.Track == t) Engine.ApplyEqualizer(); });
         Th.Apply(App.Settings.Theme, this);
         PlaybackService.Watch(this);
+    }
+
+    /// <summary>
+    /// Songs whose files have been deleted leave a paused queue, so the bar at the bottom doesn't go on showing a song
+    /// that can't be played. (While music plays the queue is left alone; a missing song is skipped when its turn comes.)
+    /// </summary>
+    static void DropDeletedSongs()
+    {
+        var player = App.Player;
+        if (player.IsPlaying || player.Queue.Count == 0) return;
+        static bool Gone(PlayItem i) { try { return i.Track is { IsLocal: true, Location.Length: > 0 } t && !t.Location.StartsWith("content:") && !System.IO.File.Exists(t.Location); } catch { return false; } }
+        var changed = false;
+        for (var i = player.Queue.Count - 1; i >= 0; i--)
+            if (Gone(player.Queue[i]) && (player.Queue[i] != player.Current || player.Queue.Count == 1)) { player.RemoveAt(i); changed = true; }
+        if (!changed) return;
+        if (player.Queue.Count == 0) App.Settings.ResumeTracks = new(); else App.RememberQueue();
+        try { App.Settings.Save(); } catch { }
     }
 
     static long _keptAt;

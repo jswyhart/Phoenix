@@ -133,8 +133,11 @@ public static class AutoEqAi
     public static bool Qualcomm => _qnnDir != null;
     static int _fixed;   // the NPU takes one input length only: this many samples, shorter stretches are padded
     const int Stretch = 16000 * 10;
-    static string QnnCache => Path.Combine(ModelsDir, "yamnet.qnn.onnx");
-    static string QnnStamp => QnnCache + ".for";
+    /// <summary>
+    /// YAMNet quantized (16-bit activations, 8-bit weights; made from the original with android/npu-model), for NPUs
+    /// that don't do floating point. It comes with the Android app, which puts it here on a Snapdragon.
+    /// </summary>
+    public static string NpuModelFile => Path.Combine(ModelsDir, "yamnet.npu.onnx");
 
     /// <summary>
     /// Android, called once as the app starts and before the model is first used: loads the ONNX Runtime for this
@@ -165,43 +168,64 @@ public static class AutoEqAi
     }
 
     /// <summary>
-    /// The model on the NPU. Preparing it for the NPU takes a few seconds, so the prepared model is kept beside the
-    /// original and loaded the next time; it is made again when the app (and with it Qualcomm's libraries) changes.
+    /// The model on the NPU: the one that was downloaded, in half-precision floating point, which the bigger Snapdragons'
+    /// NPUs run; or, where the NPU takes whole numbers only (the Snapdragon 6 and 7 series), the quantized one packed
+    /// with the app (<see cref="NpuModelFile"/>).
     /// </summary>
     static InferenceSession? QualcommSession()
     {
         if (_qnnDir == null) return null;
-        var stamp = File.GetLastWriteTimeUtc(Path.Combine(_qnnDir, "libQnnHtp.so")).Ticks + ":" + new FileInfo(ModelFile).Length;
+        return QualcommSession(ModelFile, "f", quantized: false)
+            ?? (File.Exists(NpuModelFile) ? QualcommSession(NpuModelFile, "q", quantized: true) : null);
+    }
+
+    /// <summary>
+    /// One model on the NPU. Preparing it for the NPU takes a few seconds, so the prepared model is kept beside the
+    /// original and loaded the next time; it is made again when the app (and with it Qualcomm's libraries) or the model
+    /// changes. An NPU that refuses the model isn't asked again until then either.
+    /// </summary>
+    static InferenceSession? QualcommSession(string model, string tag, bool quantized)
+    {
+        string cache = Path.Combine(ModelsDir, $"yamnet.qnn.{tag}.onnx"), stampFile = cache + ".for", refused = cache + ".refused";
+        var stamp = File.GetLastWriteTimeUtc(Path.Combine(_qnnDir!, "libQnnHtp.so")).Ticks + ":" + new FileInfo(model).Length;
         SessionOptions Options()
         {
             var o = new SessionOptions();
             o.AppendExecutionProvider("QNN", new Dictionary<string, string>
             {
-                ["backend_path"] = Path.Combine(_qnnDir, "libQnnHtp.so"),
+                ["backend_path"] = Path.Combine(_qnnDir!, "libQnnHtp.so"),
                 ["htp_performance_mode"] = "burst",
-                ["enable_htp_fp16_precision"] = "1",   // the model is in floating point; the NPU runs it in half precision
+                ["enable_htp_fp16_precision"] = quantized ? "0" : "1",   // a floating-point model runs in half precision
             });
             return o;
         }
+        void Forget() { try { foreach (var f in Directory.GetFiles(ModelsDir, $"yamnet.qnn.{tag}.*")) File.Delete(f); } catch { } }
+        try { if (File.Exists(refused) && File.ReadAllText(refused) == stamp) return null; } catch { }
         try
         {
-            if (File.Exists(QnnCache) && File.Exists(QnnStamp) && File.ReadAllText(QnnStamp) == stamp)
-                return new InferenceSession(QnnCache, Options());
+            if (File.Exists(cache) && File.Exists(stampFile) && File.ReadAllText(stampFile) == stamp)
+                return new InferenceSession(cache, Options());
         }
         catch (Exception ex) { Trouble("AutoEqAi: the prepared NPU model didn't load: " + ex.Message); }
         try
         {
-            ForgetQualcomm();
+            Forget();
             var o = Options();
-            o.AddFreeDimensionOverrideByName(FreeDimension(), Stretch);
+            if (!quantized) o.AddFreeDimensionOverrideByName(FreeDimension(), Stretch);   // the quantized one is ten seconds long already
             o.AddSessionConfigEntry("ep.context_enable", "1");
-            o.AddSessionConfigEntry("ep.context_file_path", QnnCache);
+            o.AddSessionConfigEntry("ep.context_file_path", cache);
             o.AddSessionConfigEntry("ep.context_embed_mode", "0");
-            var session = new InferenceSession(ModelFile, o);
-            try { if (File.Exists(QnnCache)) File.WriteAllText(QnnStamp, stamp); } catch { }
+            var session = new InferenceSession(model, o);
+            try { if (File.Exists(cache)) File.WriteAllText(stampFile, stamp); } catch { }
             return session;
         }
-        catch (Exception ex) { Trouble("AutoEqAi: the Qualcomm NPU refused the model: " + ex.Message); return null; }
+        catch (Exception ex)
+        {
+            Trouble($"AutoEqAi: the Qualcomm NPU refused the {(quantized ? "quantized" : "floating-point")} model: " + ex.Message);
+            Forget();
+            try { File.WriteAllText(refused, stamp); } catch { }
+            return null;
+        }
     }
 
     /// <summary>Why the NPU wasn't used the last time, for the log (and Android's own log).</summary>

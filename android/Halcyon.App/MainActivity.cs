@@ -182,6 +182,13 @@ public class MainActivity : Activity
             foreach (var other in Live.ToList()) other.FinishAndRemoveTask();
         Live.Add(this);
         Navigate(Intent?.GetStringExtra("pivot") ?? "home");
+        // restarted from a settings page (a new theme or size): back on that page, not the menu
+        if (Intent?.GetStringExtra("settings") is { } category)
+        {
+            Intent.RemoveExtra("settings"); Intent.RemoveExtra("pivot");
+            if (SettingsScreen.Groups.Values.SelectMany(g => g).FirstOrDefault(c => c.Id == category) is { Id: not null } c)
+                Push(SettingsScreen.Category(this, c.Id, c.Name), false);
+        }
         OnPlayerChanged();
         if (Intent?.GetBooleanExtra("nowplaying", false) == true) ShowNowPlaying();
         OpenLink(Intent);
@@ -747,7 +754,12 @@ public class MainActivity : Activity
 
     public void ShowViewer(List<PictureItem> pics, int index, bool slideshow) => _viewer.Open(pics, index, slideshow);
 
-    public void ApplyThemeAndRestart() => Recreate();
+    /// <summary>Draws everything again for a new theme or size; from a settings page, it comes back to that page.</summary>
+    public void ApplyThemeAndRestart(string? settings = null)
+    {
+        if (settings != null) { Intent!.PutExtra("pivot", "settings"); Intent.PutExtra("settings", settings); }
+        Recreate();
+    }
 
     // ---------- mini player ----------
 

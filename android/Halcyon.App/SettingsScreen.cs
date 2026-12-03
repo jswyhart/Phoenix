@@ -239,15 +239,15 @@ public static class SettingsScreen
                 Title = "theme", Trail = S.Theme == "system" ? "follow the phone" : S.Theme,
                 Sub = S.Theme == "system" ? $"light or dark as the phone is set (now {(Th.Dark ? "dark" : "light")})" : "",
                 Click = () => Ui.Menu(a, "Theme",
-                    ("light", () => { S.Theme = "light"; S.ThemePicked = true; S.Save(); a.ApplyThemeAndRestart(); }),
-                    ("dark", () => { S.Theme = "dark"; S.ThemePicked = true; S.Save(); a.ApplyThemeAndRestart(); }),
-                    ("follow the phone (light or dark as it is set)", () => { S.Theme = "system"; S.ThemePicked = true; S.Save(); a.ApplyThemeAndRestart(); }))
+                    ("light", () => { S.Theme = "light"; S.ThemePicked = true; S.Save(); a.ApplyThemeAndRestart("display"); }),
+                    ("dark", () => { S.Theme = "dark"; S.ThemePicked = true; S.Save(); a.ApplyThemeAndRestart("display"); }),
+                    ("follow the phone (light or dark as it is set)", () => { S.Theme = "system"; S.ThemePicked = true; S.Save(); a.ApplyThemeAndRestart("display"); }))
             });
             rows.Add(new Row
             {
                 Title = "size", Trail = S.UiSize switch { 1 => "small", 2 => "normal", 3 => "large", 4 => "larger", _ => "fit this screen" },
                 Sub = "how big text, pictures and buttons are",
-                Click = () => { S.UiSize = (S.UiSize + 1) % 5; S.Save(); a.ApplyThemeAndRestart(); }
+                Click = () => { S.UiSize = (S.UiSize + 1) % 5; S.Save(); a.ApplyThemeAndRestart("display"); }
             });
             rows.Add(new Row
             {
@@ -332,8 +332,8 @@ public static class SettingsScreen
                             try
                             {
                                 var (done, measured) = await Halcyon.Services.AutoEq.ScanAsync(App.Lib.Tracks.ToList(), S.AutoEqStore,
-                                    (d, total, m) => HalcyonApp.Main.Post(() => { _autoEqStatus = $"measuring {d + 1} of {total}  ·  {m} measured"; page.Reload(); }), cancel);
-                                _autoEqStatus = done == 0 ? "every song is measured already" : $"measured {measured} of {done} songs";
+                                    (d, total, m) => HalcyonApp.Main.Post(() => { if (_autoEqScan == null || d >= total) return; _autoEqStatus = $"measuring {d + 1} of {total}  ·  {m} measured"; page.Reload(); }), cancel);
+                                _autoEqStatus = !App.Lib.Tracks.Any(t => t.IsLocal) ? "there are no songs on this phone to measure" : done == 0 ? "every song is measured already" : $"measured {measured} of {done} songs";
                             }
                             catch (OperationCanceledException) { _autoEqStatus = "stopped; the songs measured so far are kept"; }
                             _autoEqScan = null;
@@ -352,6 +352,7 @@ public static class SettingsScreen
                     Sub = !S.AutoEqAi ? "YAMNet tells electronic, hip hop, rock, pop, acoustic, jazz and classical apart, so each gets a balance that suits it"
                         : _aiDownload != null ? _aiStatus
                         : have ? (Halcyon.Services.AutoEqAi.RanOn is { Length: > 0 } on ? $"last ran on {on}" : Halcyon.Services.AutoEqAi.Qualcomm ? "runs on the Snapdragon's NPU" : "runs on the phone's AI accelerator where it has one") + "; songs measured before are listened to again"
+                        : _aiStatus.StartsWith("couldn't") ? _aiStatus + "  ·  tap to try again"
                         : $"tap to download the model ({Halcyon.Services.AutoEqAi.Megabytes} MB)",
                     Click = () =>
                     {
@@ -362,8 +363,8 @@ public static class SettingsScreen
                             var cancel = _aiDownload.Token;
                             _ = Task.Run(async () =>
                             {
-                                try { await Halcyon.Services.AutoEqAi.DownloadAsync(f => HalcyonApp.Main.Post(() => { _aiStatus = $"downloading the model: {f:P0}"; page.Reload(); }), cancel); }
-                                catch (Exception ex) { _aiStatus = "couldn't download the model: " + ex.Message; }
+                                try { await Halcyon.Services.AutoEqAi.DownloadAsync(f => HalcyonApp.Main.Post(() => { _aiStatus = $"downloading the model: {f:P0}"; page.Reload(); }), cancel); _aiStatus = ""; }
+                                catch (Exception ex) { _aiStatus = "couldn't download the model (is the phone online?): " + ex.Message; }
                                 _aiDownload = null;
                                 HalcyonApp.Main.Post(page.Reload);
                             });

@@ -13,9 +13,15 @@ Added
   through Qualcomm's QNN libraries packed with the app; other phones keep using NNAPI. The model
   is prepared for the NPU the first time (about two seconds) and that is kept for later. On a
   Galaxy S23 Ultra ten seconds of music take 3 ms on the NPU against 32 ms on the processor,
-  with the same answers. The settings row says what the model last ran on. Building it needs
-  the Qualcomm AI Runtime SDK on the computer (android/Halcyon.App/Qualcomm.targets); without
-  it the app builds as before. The app is about 80 MB bigger for it.
+  with the same answers. The settings row says what the model last ran on. Qualcomm's
+  libraries for it are in android/qnn (under Qualcomm's own licence), so the app builds with
+  NPU support without the SDK installed. The app is about 80 MB bigger for it.
+- Android: the AI model also runs on the NPU of Snapdragons that don't do floating point (the 6
+  and 7 series, such as the Moto G Stylus 2025's 6 Gen 3): a quantized YAMNet (16-bit
+  activations, 8-bit weights; 7 MB, made with android/npu-model) comes with the app and is used
+  when the NPU refuses the original. On the Moto ten seconds of music take 17 ms against 38 ms
+  on the processor; on unseen music it names the same strongest genre as the original for 49
+  clips in 50.
 - Android: the pictures page says it is looking for pictures while a big camera roll is read,
   rather than showing nothing for a few seconds.
 - Android: Phoenix can be the phone's home screen (Settings → Home screen), which turns a spare
@@ -121,6 +127,15 @@ Added
     been in the background for a while with nothing playing.
 
 Fixed
+- Android: a Snapdragon whose NPU refuses the AI model is asked once, not at every start.
+- Android: when the AI model can't be downloaded, the settings row says so (and why) instead of
+  going back to "tap to download".
+- Android: "measure all songs now" with no songs on the phone said "measuring 1 of 0"; it now
+  says there are no songs to measure.
+- Android: a song whose file was deleted no longer stays in the bar at the bottom of a paused
+  player.
+- Android: changing the size or the theme in Settings → Display threw you back to the main
+  menu; you now stay on the Display page.
 - Android: the AI model never actually used the phone's accelerator (NNAPI) on phones without a
   Snapdragon: ONNX Runtime's .NET side refused it and the model quietly ran on the processor. It
   is now asked for directly, and the log says why when an accelerator is refused.
