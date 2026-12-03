@@ -58,9 +58,10 @@
       </intent-filter>
     </activity>
     <!-- Phoenix as the phone's home screen (settings → home screen). Off until switched on there: only then does Android
-         list Phoenix among the home apps. -->
+         list Phoenix among the home apps. A build made to be a system's home screen (-p:PhoenixHome=true) has it on from
+         the start, so a phone whose only home app is Phoenix starts into it. -->
     <activity-alias android:name="com.halcyon.player.Home" android:targetActivity="com.halcyon.player.MainActivity"
-                    android:label="Phoenix" android:enabled="false" android:exported="true">
+                    android:label="Phoenix" android:enabled="${homeEnabled}" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.HOME" />
@@ -68,6 +69,8 @@
       </intent-filter>
     </activity-alias>
   </application>
+  <!-- As the home screen, an app can be removed from the apps list (Android asks before it does) -->
+  <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
   <!-- As the home screen, Phoenix lists the phone's other apps (under "device") so they can still be opened. -->
   <queries>
     <intent>

@@ -161,7 +161,7 @@ public static class EqualizerDialog
         }
         var scroll = new ScrollView(a);
         scroll.AddView(list);
-        new AlertDialog.Builder(a).SetTitle("Equalizer")!.SetView(scroll)!
+        Ui.Dialog(a).SetTitle("Equalizer")!.SetView(scroll)!
             .SetPositiveButton("Done", (_, _) => { s.Save(); changed(); })!
             .SetNeutralButton("Flat", (_, _) => { s.EqGains = new double[EqPresets.Bands.Length]; s.EqPreset = "custom"; s.Save(); HalcyonApp.Engine.ApplyEqualizer(); changed(); })!
             .Show();

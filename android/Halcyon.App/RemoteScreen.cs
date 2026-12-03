@@ -257,11 +257,11 @@ public class RemoteView : LinearLayout
         var pc = App.Settings.SyncPcName != "" ? App.Settings.SyncPcName : "the PC";
         _title.Text = s == null ? $"connecting to {pc}…" : s.Title != "" ? s.Title : $"nothing playing on {pc}";
         _sub.Text = s == null ? "" : s.Title == "" ? "choose music on the pc to start it" : Fmt.Join(s.Artist, s.Album);
-        _play.SetImageDrawable(new IconDrawable(s?.Playing == true ? IconKind.Pause : IconKind.Play, Th.Fg));
-        _shuffle.SetImageDrawable(new IconDrawable(IconKind.Shuffle, s?.Shuffle == true ? Th.Accent : Th.FgFaint));
-        _repeat.SetImageDrawable(new IconDrawable(s?.Repeat == 2 ? IconKind.RepeatOne : IconKind.Repeat, s?.Repeat > 0 ? Th.Accent : Th.FgFaint));
+        Ui.SetIcon(_play, s?.Playing == true ? IconKind.Pause : IconKind.Play, Th.Fg);
+        Ui.SetIcon(_shuffle, IconKind.Shuffle, s?.Shuffle == true ? Th.Accent : Th.FgFaint);
+        Ui.SetIcon(_repeat, s?.Repeat == 2 ? IconKind.RepeatOne : IconKind.Repeat, s?.Repeat > 0 ? Th.Accent : Th.FgFaint);
         _like.Visibility = s?.CanRate == true ? ViewStates.Visible : ViewStates.Invisible;
-        _like.SetImageDrawable(new IconDrawable(s?.Rating > 0 ? IconKind.HeartFull : IconKind.Heart, s?.Rating > 0 ? Th.Accent : Th.FgDim));
+        Ui.SetIcon(_like, s?.Rating > 0 ? IconKind.HeartFull : IconKind.Heart, s?.Rating > 0 ? Th.Accent : Th.FgDim);
         _sleepLink.Text = s?.Sleep is { Length: > 0 } sl ? sl : "sleep timer";
         if (!_volumeDragging && s != null) _volume.Progress = (int)Math.Round(s.Volume * 100);
         if (s != null && !_note.Text!.StartsWith("can't reach"))

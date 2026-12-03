@@ -83,6 +83,7 @@ public class HalcyonApp : Application
         if (!App.Settings.ThemePicked && App.Settings.Theme == "light") { App.Settings.Theme = "system"; App.Settings.Save(); }
         DownloadScreens.Start(this);   // music being downloaded from a server carries on, when the phone is on Wi-Fi
         App.Resume();   // pick up where you left off: the queue, paused where it was
+        DropDeletedSongs();   // less what has been deleted since
         // and kept up to date as it goes, since Android may end Phoenix without warning (a new version installed, memory short)
         App.Player.CurrentChanged += KeepQueue;
         App.Lib.Changed += () => Main.Post(DropDeletedSongs);
@@ -108,6 +109,8 @@ public class HalcyonApp : Application
         var changed = false;
         for (var i = player.Queue.Count - 1; i >= 0; i--)
             if (Gone(player.Queue[i]) && (player.Queue[i] != player.Current || player.Queue.Count == 1)) { player.RemoveAt(i); changed = true; }
+        // the song it was paused on went last of all: with nothing else left, it goes too
+        if (player.Queue.Count == 1 && Gone(player.Queue[0])) { player.RemoveAt(0); changed = true; }
         if (!changed) return;
         if (player.Queue.Count == 0) App.Settings.ResumeTracks = new(); else App.RememberQueue();
         try { App.Settings.Save(); } catch { }

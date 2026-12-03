@@ -217,16 +217,16 @@ public class NowPlayingView : LinearLayout
         _title.Text = cur.Title;
         _sub.Text = Fmt.Join(cur.Subtitle, cur.Album, MoreScreens.ModeText);
         _bookmark.Visibility = cur.Book != null ? ViewStates.Visible : ViewStates.Gone;
-        _play.SetImageDrawable(new IconDrawable(P.IsPlaying ? IconKind.Pause : IconKind.Play, Th.Fg));
-        _shuffle.SetImageDrawable(new IconDrawable(IconKind.Shuffle, P.Shuffle ? Th.Accent : Th.FgFaint));
-        _repeat.SetImageDrawable(new IconDrawable(P.Repeat == 2 ? IconKind.RepeatOne : IconKind.Repeat, P.Repeat > 0 ? Th.Accent : Th.FgFaint));
+        Ui.SetIcon(_play, P.IsPlaying ? IconKind.Pause : IconKind.Play, Th.Fg);
+        Ui.SetIcon(_shuffle, IconKind.Shuffle, P.Shuffle ? Th.Accent : Th.FgFaint);
+        Ui.SetIcon(_repeat, P.Repeat == 2 ? IconKind.RepeatOne : IconKind.Repeat, P.Repeat > 0 ? Th.Accent : Th.FgFaint);
 
         var track = cur.Track;
         _like.Visibility = _dislike.Visibility = track != null ? ViewStates.Visible : ViewStates.Gone;
         if (track != null)
         {
-            _like.SetImageDrawable(new IconDrawable(track.Rating > 0 ? IconKind.HeartFull : IconKind.Heart, track.Rating > 0 ? Th.Accent : Th.FgDim));
-            _dislike.SetImageDrawable(new IconDrawable(IconKind.HeartBroken, track.Rating < 0 ? Th.Accent : Th.FgFaint));
+            Ui.SetIcon(_like, track.Rating > 0 ? IconKind.HeartFull : IconKind.Heart, track.Rating > 0 ? Th.Accent : Th.FgDim);
+            Ui.SetIcon(_dislike, IconKind.HeartBroken, track.Rating < 0 ? Th.Accent : Th.FgFaint);
         }
 
         if (cur.IsVideo)

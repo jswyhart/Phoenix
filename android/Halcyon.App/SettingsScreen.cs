@@ -116,7 +116,7 @@ public static class SettingsScreen
             var pass = Ui.Input(a, "password", "", true);
             var form = Ui.Column(a, url, user, pass);
             form.SetPadding(Th.Dp(20), Th.Dp(8), Th.Dp(20), 0);
-            new AlertDialog.Builder(a).SetTitle("Connect to Jellyfin")!.SetView(form)!
+            Ui.Dialog(a).SetTitle("Connect to Jellyfin")!.SetView(form)!
                 .SetPositiveButton("Connect", async (_, _) =>
                 {
                     try
@@ -184,7 +184,7 @@ public static class SettingsScreen
             var token = Ui.Input(a, "X-Plex-Token", "", true);
             var form = Ui.Column(a, url, token);
             form.SetPadding(Th.Dp(20), Th.Dp(8), Th.Dp(20), 0);
-            new AlertDialog.Builder(a).SetTitle("Connect to Plex")!.SetView(form)!
+            Ui.Dialog(a).SetTitle("Connect to Plex")!.SetView(form)!
                 .SetPositiveButton("Connect", (_, _) => _ = UsePlexServer(url.Text ?? "", token.Text ?? ""))!
                 .SetNegativeButton("Cancel", (_, _) => { })!.Show();
         }

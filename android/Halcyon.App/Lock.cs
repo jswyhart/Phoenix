@@ -98,7 +98,7 @@ public class LockView : LinearLayout
         {
             _title.Text = cur.Title;
             _sub.Text = Fmt.Join(cur.Subtitle, cur.Album);
-            _play.SetImageDrawable(new IconDrawable(P.IsPlaying ? IconKind.Pause : IconKind.Play, Th.Fg));
+            Ui.SetIcon(_play, P.IsPlaying ? IconKind.Pause : IconKind.Play, Th.Fg);
         }
     }
 

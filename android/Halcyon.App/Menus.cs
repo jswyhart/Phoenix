@@ -36,7 +36,7 @@ public static class Menus
         form.AddView(input);
         if (ids.Count > 1) form.AddView(Ui.Text(a, "Shows the tags every selected item has. New tags are added to all of them.", 12, Th.FgFaint, null, 0));
         if (inUse.Count > 0) form.AddView(Ui.Text(a, "In use: " + string.Join(", ", inUse), 12, Th.FgFaint, null, 0));
-        new AlertDialog.Builder(a).SetTitle(title)!.SetView(form)!
+        Ui.Dialog(a).SetTitle(title)!.SetView(form)!
             .SetPositiveButton("Save", (_, _) =>
             {
                 var wanted = Library.ParseTags(input.Text ?? "");
@@ -161,7 +161,7 @@ public static class Menus
     {
         var scroll = new ScrollView(a);
         scroll.AddView(form);
-        new AlertDialog.Builder(a).SetTitle(title)!.SetView(scroll)!
+        Ui.Dialog(a).SetTitle(title)!.SetView(scroll)!
             .SetPositiveButton("Save", (_, _) => save())!.SetNegativeButton("Cancel", (_, _) => { })!.Show();
     }
 

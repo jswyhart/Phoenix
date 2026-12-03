@@ -308,7 +308,7 @@ public class MainActivity : Activity
                 memory.Position = 0;
                 var m = Halcyon.Services.Backup.Stage(memory);
                 var when = DateTime.TryParse(m.Created, out var made) ? made.ToString("f") : m.Created;
-                new AlertDialog.Builder(this)
+                Ui.Dialog(this)
                     .SetMessage($"Restore the backup made on {when} ({m.Device})?\n\nIt holds {m.Songs:N0} songs' details and {m.Playlists} playlists. The collection details and settings on this phone are replaced by the ones in the backup, and Phoenix restarts. Your music files are not touched.")!
                     .SetPositiveButton("Restore", (_, _) => Restart())!
                     .SetNegativeButton("Cancel", (_, _) => Halcyon.Services.Backup.Discard())!
@@ -707,6 +707,12 @@ public class MainActivity : Activity
     }
 
     /// <summary>The home menu gained or lost a section ("apps"): it is drawn again, and so is the page on show.</summary>
+    /// <summary>The menu and the page in front, drawn again in whichever Phoenix window is open (the phone's apps changed, a shortcut arrived).</summary>
+    public static void RefreshMenus()
+    {
+        foreach (var a in Live.ToList()) { try { a.MenuChanged(); } catch { } }
+    }
+
     public void MenuChanged()
     {
         if (_stack.Count == 0) return;
@@ -782,7 +788,7 @@ public class MainActivity : Activity
         row.AddView(_miniHeart);
         row.AddView(_miniPlay);
         row.AddView(Ui.Icon(this, IconKind.Next, Th.Fg, 22, () => P.Next()));
-        row.SetPadding(Th.Dp(10), Th.Dp(6), Th.Dp(4), Th.Dp(6));
+        row.SetPadding(Th.Dp(16), Th.Dp(6), Th.Dp(4), Th.Dp(6));   // the cover in line with the lists above it
         row.Background = Ui.Ripple();
         row.Clickable = true;
         row.Click += (_, _) => ShowNowPlaying();
@@ -803,13 +809,13 @@ public class MainActivity : Activity
         if (cur == null) return;
         _miniTitle.Text = cur.Title;
         _miniSub.Text = Fmt.Join(cur.Subtitle, cur.Album);
-        _miniPlay.SetImageDrawable(new IconDrawable(P.IsPlaying ? IconKind.Pause : IconKind.Play, Th.Fg));
+        Ui.SetIcon(_miniPlay, P.IsPlaying ? IconKind.Pause : IconKind.Play, Th.Fg);
         if (_miniArtFor != cur.ArtPath) { _miniArtFor = cur.ArtPath; Art.Into(_miniArt, cur.ArtPath, Th.Dp(96)); }
         var t = cur.Track;
         _miniHeart.Visibility = t == null ? ViewStates.Gone : ViewStates.Visible;
         if (t != null)
-            _miniHeart.SetImageDrawable(new IconDrawable(t.Rating > 0 ? IconKind.HeartFull : t.Rating < 0 ? IconKind.HeartBroken : IconKind.Heart,
-                t.Rating > 0 ? Th.Accent : t.Rating < 0 ? Th.FgDim : Th.FgFaint));
+            Ui.SetIcon(_miniHeart, t.Rating > 0 ? IconKind.HeartFull : t.Rating < 0 ? IconKind.HeartBroken : IconKind.Heart,
+                t.Rating > 0 ? Th.Accent : t.Rating < 0 ? Th.FgDim : Th.FgFaint);
     }
 
     void Tick()
@@ -936,5 +942,22 @@ public class MainActivity : Activity
             _now.Update();
             if (_stack.Count > 0) _stack[^1].Reload();
         }
+    }
+}
+
+/// <summary>
+/// Where Android sends an app's request to put a shortcut on the home screen ("add to Home screen" in a browser, a
+/// contact, a playlist in another app) when Phoenix is the home app. It has nothing to show: the shortcut goes on the
+/// main screen and this closes.
+/// </summary>
+[Activity(Name = "com.halcyon.player.PinActivity", Exported = true, NoHistory = true, ExcludeFromRecents = true, Theme = "@android:style/Theme.Translucent.NoTitleBar")]
+[IntentFilter(new[] { "android.content.pm.action.CONFIRM_PIN_SHORTCUT" })]
+public class PinActivity : Activity
+{
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        base.OnCreate(savedInstanceState);
+        if (Intent == null || !HomeScreen.AcceptPin(this, Intent)) Ui.Toast(this, "Phoenix's main screen takes shortcuts, not widgets.");
+        Finish();
     }
 }

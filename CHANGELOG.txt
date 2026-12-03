@@ -16,6 +16,14 @@ Added
   with the same answers. The settings row says what the model last ran on. Qualcomm's
   libraries for it are in android/qnn (under Qualcomm's own licence), so the app builds with
   NPU support without the SDK installed. The app is about 80 MB bigger for it.
+- Android, as the home screen: the apps list comes from Android's service for home screens, so
+  it follows the phone at once when an app is installed, removed or switched off, and includes a
+  work profile's apps. Holding an app down offers the app's own shortcuts ("new tab", "new
+  message"…) and, for apps the phone didn't come with, "uninstall…". When another app asks to
+  put a shortcut on the home screen ("add to Home screen" in a browser), it goes on Phoenix's
+  main screen.
+- Android: a build switch for a system image (dotnet build -p:PhoenixHome=true) makes Phoenix a
+  home app from its first start, without switching it on in settings.
 - Android: the AI model also runs on the NPU of Snapdragons that don't do floating point (the 6
   and 7 series, such as the Moto G Stylus 2025's 6 Gen 3): a quantized YAMNet (16-bit
   activations, 8-bit weights; 7 MB, made with android/npu-model) comes with the app and is used
@@ -182,6 +190,16 @@ Added
 - Convert… on album and artist menus too (while the converter tab is on).
 
 Changed
+- Android: menus and dialogs are in Phoenix's own look (its background, type and colours, with
+  lowercase buttons in the accent colour) instead of Android's grey boxes: the long-press menus,
+  "more…", pickers, confirmations, and the forms for names, tags, song details and servers.
+  Menu items, dialog titles and the grey words in empty boxes are lowercase, like the pages.
+- Android: an album's page opens with its cover, large, where it used to repeat the album's
+  name beside a small one.
+- Android: a dialog that asks for a name opens with the keyboard up, ready to type.
+- Android: the buttons that are only pictures (play, next, like, back, search…) have names, for
+  TalkBack.
+- Android: the filter box and the bar at the bottom line up with the lists.
 - The converter page: no second "converter" heading under its tab, a long folder is shortened
   in the middle (the whole path shows when you point at it), each file shows a progress bar
   while it converts, and "show" sits right beside the finished copy.

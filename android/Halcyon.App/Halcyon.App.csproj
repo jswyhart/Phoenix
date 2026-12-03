@@ -13,6 +13,10 @@
     <ApplicationVersion>18</ApplicationVersion>
     <ApplicationDisplayVersion>1.0.17</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <!-- PhoenixHome=true builds Phoenix as a system's home screen (for a GSI or other system image): the home entry in
+         the manifest is on from the first start, rather than switched on in settings. -->
+    <PhoenixHome Condition="'$(PhoenixHome)' == ''">false</PhoenixHome>
+    <AndroidManifestPlaceholders>homeEnabled=$(PhoenixHome)</AndroidManifestPlaceholders>
   </PropertyGroup>
 
   <ItemGroup>

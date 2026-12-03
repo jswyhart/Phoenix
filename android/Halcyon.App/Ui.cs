@@ -95,10 +95,26 @@ public static class Ui
         return t;
     }
 
+    /// <summary>Changes an icon (play to pause, a heart filled in), and what it is called with it.</summary>
+    public static void SetIcon(ImageView v, IconKind kind, Color color)
+    {
+        v.SetImageDrawable(new IconDrawable(kind, color));
+        v.ContentDescription = Say(kind);
+    }
+
+    /// <summary>What an icon is, in words.</summary>
+    public static string Say(IconKind kind) => kind switch
+    {
+        IconKind.Prev => "previous", IconKind.Heart => "like", IconKind.HeartFull => "liked", IconKind.HeartBroken => "dislike",
+        IconKind.RepeatOne => "repeat one", IconKind.Down => "close", IconKind.Bars => "equalizer", IconKind.Plus => "add",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
+
     public static ImageView Icon(Context c, IconKind kind, Color color, int sizeDp, Action? click = null, int padDp = 10)
     {
         var v = new ImageView(c);
         v.SetImageDrawable(new IconDrawable(kind, color));
+        v.ContentDescription = Say(kind);   // read out by TalkBack, and what test tools see
         v.SetPadding(Th.Dp(padDp), Th.Dp(padDp), Th.Dp(padDp), Th.Dp(padDp));
         v.LayoutParameters = new ViewGroup.LayoutParams(Th.Dp(sizeDp + padDp * 2), Th.Dp(sizeDp + padDp * 2));
         if (click != null)
@@ -120,7 +136,7 @@ public static class Ui
 
     public static EditText Input(Context c, string hint, string text = "", bool password = false, bool number = false)
     {
-        var e = new EditText(c) { Hint = hint, Text = text };
+        var e = new EditText(c) { Hint = hint.ToLowerInvariant(), Text = text };   // the grey words in an empty box, lowercase like the rest
         e.SetSingleLine(true);
         e.SetTextSize(ComplexUnitType.Sp, 16 * Th.Scale);
         e.SetTextColor(Th.Fg);
@@ -128,6 +144,7 @@ public static class Ui
         e.InputType = password ? InputTypes.ClassText | InputTypes.TextVariationPassword
             : number ? InputTypes.ClassNumber
             : InputTypes.ClassText | InputTypes.TextFlagNoSuggestions;
+        e.Typeface = Th.Regular;   // the app's type rather than the phone's (after the kind of text: a password box resets it)
         return e;
     }
 
@@ -154,12 +171,88 @@ public static class Ui
 
     // ---------- dialogs ----------
 
+    /// <summary>
+    /// A dialog in Phoenix's own look rather than Android's: its background, type and colours, with the buttons as
+    /// lowercase links in the accent colour. Used like AlertDialog.Builder.
+    /// </summary>
+    public static AlertDialog.Builder Dialog(Context c) => new ThemedBuilder(c);
+
+    class ThemedBuilder(Context c) : AlertDialog.Builder(c, Th.Dark ? Android.Resource.Style.ThemeMaterialDialogAlert : Android.Resource.Style.ThemeMaterialLightDialogAlert)
+    {
+        public override AlertDialog? Show()
+        {
+            var d = base.Show();
+            if (d != null) Restyle(d);
+            return d;
+        }
+    }
+
+    static void Restyle(AlertDialog d)
+    {
+        try
+        {
+            var back = new GradientDrawable();
+            back.SetColor(Th.BgAlt);
+            back.SetStroke(Math.Max(1, Th.Dp(1)), Th.Line);
+            d.Window?.SetBackgroundDrawable(new InsetDrawable(back, Th.Dp(20), Th.Dp(24), Th.Dp(20), Th.Dp(24)));
+            var c = d.Context;
+            if (d.FindViewById(c.Resources!.GetIdentifier("alertTitle", "id", "android")) is TextView title)
+            {
+                title.Typeface = Th.Light;
+                title.SetTextSize(ComplexUnitType.Sp, 24 * Th.Scale);
+                title.SetTextColor(Th.Fg);
+                title.SetSingleLine(false);
+                title.SetMaxLines(2);
+                // lowercase, like the names of pages (a folder's path is left as it is spelt)
+                if (title.Text is { Length: > 0 } words && !words.StartsWith('/')) title.Text = words.ToLowerInvariant();
+            }
+            if (d.FindViewById(Android.Resource.Id.Message) is TextView message)
+            {
+                message.Typeface = Th.Regular;
+                message.SetTextSize(ComplexUnitType.Sp, 16 * Th.Scale);
+                message.SetTextColor(Th.Fg);
+                message.SetLineSpacing(0, 1.15f);
+            }
+            foreach (var which in new[] { (int)DialogButtonType.Positive, (int)DialogButtonType.Negative, (int)DialogButtonType.Neutral })
+                if (d.GetButton(which) is { } button)
+                {
+                    button.Typeface = Th.Regular;
+                    button.SetAllCaps(false);
+                    button.SetTextSize(ComplexUnitType.Sp, 16 * Th.Scale);
+                    button.SetTextColor(which == (int)DialogButtonType.Positive ? Th.Accent : Th.FgDim);
+                    button.Text = button.Text?.ToLowerInvariant();
+                }
+        }
+        catch { /* a phone whose dialogs are put together differently keeps Android's look */ }
+    }
+
+    /// <summary>The choices of a menu or a picker, as rows in Phoenix's type; a tap closes the dialog and acts.</summary>
+    static ScrollView Choices(Context c, IEnumerable<(string label, Action act)> items, Func<AlertDialog?> dialog, bool lowercase = false)
+    {
+        var list = Column(c);
+        list.SetPadding(0, Th.Dp(6), 0, Th.Dp(10));
+        foreach (var (label, act) in items)
+        {
+            var t = Text(c, lowercase ? label.ToLowerInvariant() : label, 17, Th.Fg, Th.Regular, 3);
+            var edge = (int)(24 * c.Resources!.DisplayMetrics!.Density);   // where Android puts the dialog's title
+            t.SetPadding(edge, Th.Dp(13), edge, Th.Dp(13));
+            t.Background = Ripple();
+            t.Clickable = true;
+            t.Click += (_, _) => { dialog()?.Dismiss(); act(); };
+            list.AddView(t, Fill());
+        }
+        var scroll = new ScrollView(c);
+        scroll.AddView(list);
+        return scroll;
+    }
+
     public static void Menu(Context c, string? title, params (string label, Action act)[] items)
     {
-        var b = new AlertDialog.Builder(c);
+        AlertDialog? d = null;
+        var b = Dialog(c);
         if (!string.IsNullOrEmpty(title)) b.SetTitle(title);
-        b.SetItems(items.Select(i => i.label).ToArray(), (_, e) => items[e.Which].act());
-        b.Show();
+        b.SetView(Choices(c, items, () => d, lowercase: true));   // lowercase, like the links on the pages
+        d = b.Show();
     }
 
     public static void Ask(Context c, string title, string hint, string initial, Action<string> ok, bool password = false)
@@ -168,17 +261,20 @@ public static class Ui
         var box = new FrameLayout(c);
         box.SetPadding(Th.Dp(20), Th.Dp(8), Th.Dp(20), 0);
         box.AddView(input);
-        new AlertDialog.Builder(c).SetTitle(title)!.SetView(box)!
+        Dialog(c).SetTitle(title)!.SetView(box)!
             .SetPositiveButton("OK", (_, _) => ok(input.Text ?? ""))!
             .SetNegativeButton("Cancel", (_, _) => { })!.Show();
         input.SetSelection(input.Text?.Length ?? 0);
+        // ready to type: the box has the cursor and the keyboard comes up with the dialog
+        input.RequestFocus();
+        input.PostDelayed(() => (c.GetSystemService(Context.InputMethodService) as Android.Views.InputMethods.InputMethodManager)?.ShowSoftInput(input, 0), 150);
     }
 
     public static void Confirm(Context c, string message, string yes, Action ok) =>
-        new AlertDialog.Builder(c).SetMessage(message)!.SetPositiveButton(yes, (_, _) => ok())!.SetNegativeButton("Cancel", (_, _) => { })!.Show();
+        Dialog(c).SetMessage(message)!.SetPositiveButton(yes, (_, _) => ok())!.SetNegativeButton("Cancel", (_, _) => { })!.Show();
 
     public static void Alert(Context c, string message) =>
-        new AlertDialog.Builder(c).SetMessage(message)!.SetPositiveButton("OK", (_, _) => { })!.Show();
+        Dialog(c).SetMessage(message)!.SetPositiveButton("OK", (_, _) => { })!.Show();
 
     /// <summary>A simple folder browser (the system document picker hands out content URIs, which the tag reader can't open).</summary>
     public static void PickFolder(Context c, string start, Action<string> picked)
@@ -188,12 +284,12 @@ public static class Ui
         try { subs = Directory.GetDirectories(dir).Where(d => !System.IO.Path.GetFileName(d).StartsWith('.')).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToList(); }
         catch { subs = new(); }
         var parent = System.IO.Path.GetDirectoryName(dir);
-        var labels = new List<string>();
-        if (!string.IsNullOrEmpty(parent) && parent.Length > 1) labels.Add("↑  up");
-        var offset = labels.Count;
-        labels.AddRange(subs.Select(s => System.IO.Path.GetFileName(s)!));
-        new AlertDialog.Builder(c).SetTitle(dir)!
-            .SetItems(labels.ToArray(), (_, e) => PickFolder(c, e.Which < offset ? parent! : subs[e.Which - offset], picked))!
+        var items = new List<(string, Action)>();
+        if (!string.IsNullOrEmpty(parent) && parent.Length > 1) items.Add(("↑  up", () => PickFolder(c, parent, picked)));
+        items.AddRange(subs.Select(s => (System.IO.Path.GetFileName(s)!, (Action)(() => PickFolder(c, s, picked)))));
+        AlertDialog? d = null;
+        d = Dialog(c).SetTitle(dir)!
+            .SetView(Choices(c, items, () => d))!
             .SetPositiveButton("Use this folder", (_, _) => picked(dir))!
             .SetNegativeButton("Cancel", (_, _) => { })!.Show();
     }

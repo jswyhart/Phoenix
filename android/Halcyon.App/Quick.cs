@@ -356,7 +356,7 @@ public class ScannerView : FrameLayout, TextureView.ISurfaceTextureListener
             return;
         }
         var link = !text.Contains(' ') && !string.IsNullOrEmpty(address?.Scheme);
-        var b = new AlertDialog.Builder(_a).SetMessage(text)!
+        var b = Ui.Dialog(_a).SetMessage(text)!
             .SetNeutralButton("Copy", (_, _) =>
             {
                 ((ClipboardManager)_a.GetSystemService(Context.ClipboardService)!).PrimaryClip = ClipData.NewPlainText("code", text);

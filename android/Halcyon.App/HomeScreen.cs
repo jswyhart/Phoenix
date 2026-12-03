@@ -22,7 +22,16 @@ public static class HomeScreen
 
     public static void Read(Context c)
     {
-        try { On = c.PackageManager!.GetComponentEnabledSetting(Entry(c)) == ComponentEnabledState.Enabled; }
+        try
+        {
+            var state = c.PackageManager!.GetComponentEnabledSetting(Entry(c));
+            // never switched either way: as the app was built. Ordinarily that is off; a build made to be a system's
+            // home screen (PhoenixHome=true, see the project file) has the entry on from the start.
+#pragma warning disable CA1422
+            On = state == ComponentEnabledState.Enabled
+                || (state == ComponentEnabledState.Default && c.PackageManager.GetActivityInfo(Entry(c), PackageInfoFlags.MatchDisabledComponents)?.Enabled == true);
+#pragma warning restore CA1422
+        }
         catch { On = false; }
     }
 
@@ -185,24 +194,121 @@ public static class HomeScreen
     public static bool LockOn(Context c) => Prefs(c).GetBoolean("lock", true);
     public static void SetLock(Context c, bool on) => Prefs(c).Edit()!.PutBoolean("lock", on)!.Apply();
 
-    static string Id(ComponentName n) => n.PackageName + "/" + n.ClassName;
-
     static void Start(Context c, Intent i)
     {
         try { c.StartActivity(i.AddFlags(ActivityFlags.NewTask)); }
         catch (Exception ex) { Ui.Toast(c, ex.Message); }
     }
 
+    static LauncherApps? Launcher(Context c) => c.GetSystemService(Context.LauncherAppsService) as LauncherApps;
+
     /// <summary>Opens another app, and remembers it as the most recent one.</summary>
-    static void Launch(Context c, ComponentName app)
+    static void Launch(Context c, PhoneApp app)
     {
-        var id = Id(app);
-        SetNames(c, "recent", Names(c, "recent").Where(x => x != id).Prepend(id).Take(6));
-        Start(c, new Intent(Intent.ActionMain).AddCategory(Intent.CategoryLauncher).SetComponent(app).AddFlags(ActivityFlags.ResetTaskIfNeeded));
+        SetNames(c, "recent", Names(c, "recent").Where(x => x != app.Id).Prepend(app.Id).Take(6));
+        try
+        {
+            // through Android's service for home screens, which also opens the apps of a work profile
+            if (Launcher(c) is { } launcher) { launcher.StartMainActivity(app.Component, app.User, null, null); return; }
+        }
+        catch { /* the plain way below */ }
+        Start(c, new Intent(Intent.ActionMain).AddCategory(Intent.CategoryLauncher).SetComponent(app.Component).AddFlags(ActivityFlags.ResetTaskIfNeeded));
     }
 
-    static void AppInfo(Context c, ComponentName app) =>
-        Start(c, new Intent(Android.Provider.Settings.ActionApplicationDetailsSettings, Android.Net.Uri.Parse("package:" + app.PackageName)));
+    static void AppInfo(Context c, PhoneApp app)
+    {
+        try { if (Launcher(c) is { } launcher) { launcher.StartAppDetailsActivity(app.Component, app.User, null, null); return; } }
+        catch { }
+        Start(c, new Intent(Android.Provider.Settings.ActionApplicationDetailsSettings, Android.Net.Uri.Parse("package:" + app.Component.PackageName)));
+    }
+
+    /// <summary>Android's own question whether to remove an app (not offered for the apps the phone came with).</summary>
+    static void Uninstall(Context c, PhoneApp app)
+    {
+        var ask = new Intent(Intent.ActionDelete, Android.Net.Uri.Parse("package:" + app.Component.PackageName));
+        if (!app.Mine) ask.PutExtra(Intent.ExtraUser, app.User);
+        Start(c, ask);
+    }
+
+    /// <summary>
+    /// What holding an app down offers: the app's own shortcuts ("new message", "new tab"…), which Android hands only to
+    /// the home app; putting it on the main screen or taking it off; Android's page about it; and removing it.
+    /// </summary>
+    static void AppMenu(MainActivity a, PhoneApp app)
+    {
+        var items = new List<(string, Action)>();
+        try
+        {
+            if (Launcher(a) is { HasShortcutHostPermission: true } launcher)
+            {
+                var query = new LauncherApps.ShortcutQuery();
+                query.SetPackage(app.Component.PackageName);
+                query.SetQueryFlags(LauncherAppsShortcutQueryFlags.MatchManifest | LauncherAppsShortcutQueryFlags.MatchDynamic);
+                foreach (var shortcut in (launcher.GetShortcuts(query, app.User) ?? new List<ShortcutInfo>()).Where(x => x.IsEnabled).OrderBy(x => x.Rank).Take(5))
+                {
+                    var it = shortcut;
+                    var label = it.ShortLabel?.ToString();
+                    if (string.IsNullOrWhiteSpace(label)) continue;
+                    items.Add((label!, () => { try { launcher.StartShortcut(it, null, null); } catch (Exception ex) { Ui.Toast(a, ex.Message); } }));
+                }
+            }
+        }
+        catch { /* not the home app right now: no shortcuts */ }
+        var on = Names(a, "pinned").Contains(app.Id);
+        items.Add((on ? "remove from the main screen" : "add to the main screen", () =>
+        {
+            SetNames(a, "pinned", on ? Names(a, "pinned").Where(x => x != app.Id) : Names(a, "pinned").Append(app.Id));
+            a.MenuChanged();
+        }));
+        items.Add(("about this app…", () => AppInfo(a, app)));
+        if (!app.System) items.Add(("uninstall…", () => Uninstall(a, app)));
+        Ui.Menu(a, app.Label, items.ToArray());
+    }
+
+    // ---------- shortcuts other apps ask to have on the home screen ("add to Home screen" in a browser, a contact…) ----------
+
+    /// <summary>A shortcut on the main screen: whose it is, its id there, the profile it belongs to, and its name.</summary>
+    record Shortcut(string Package, string Id, int User, string Label)
+    {
+        public string Line => $"{Package}\t{Id}\t{User}\t{Label.Replace('\t', ' ').Replace('\n', ' ')}";
+        public static Shortcut? Parse(string line) => line.Split('\t') is { Length: 4 } p && int.TryParse(p[2], out var user) ? new(p[0], p[1], user, p[3]) : null;
+    }
+
+    static List<Shortcut> Shortcuts(Context c) => Names(c, "shortcuts").Select(Shortcut.Parse).Where(x => x != null).Select(x => x!).ToList();
+
+    static UserHandle UserOf(Context c, int hash) =>
+        Launcher(c)?.Profiles?.FirstOrDefault(p => p.GetHashCode() == hash) ?? Process.MyUserHandle()!;
+
+    /// <summary>
+    /// An app asked Android to put a shortcut on the home screen, and Android passed the request to Phoenix as the home
+    /// app: it goes on the main screen. False when it isn't that kind of request (a widget, which Phoenix has no place for).
+    /// </summary>
+    public static bool AcceptPin(Context c, Intent request)
+    {
+        try
+        {
+            var pin = Launcher(c)?.GetPinItemRequest(request);
+            if (pin is not { IsValid: true } || pin.RequestType != PinItemRequestType.Shortcut || pin.ShortcutInfo is not { } info) return false;
+            var label = info.ShortLabel?.ToString() ?? info.LongLabel?.ToString() ?? info.Package ?? "shortcut";
+            if (!pin.Accept()) return false;
+            var mine = new Shortcut(info.Package!, info.Id!, info.UserHandle?.GetHashCode() ?? Process.MyUserHandle()!.GetHashCode(), label);
+            SetNames(c, "shortcuts", Shortcuts(c).Where(x => !(x.Package == mine.Package && x.Id == mine.Id && x.User == mine.User)).Append(mine).Select(x => x.Line));
+            Ui.Toast(c, $"“{label}” is on the main screen.");
+            MainActivity.RefreshMenus();
+            return true;
+        }
+        catch (Exception ex) { Halcyon.Services.AppLog.Warn("a shortcut for the home screen couldn't be taken: " + ex.Message); return false; }
+    }
+
+    static void RemoveShortcut(MainActivity a, Shortcut gone)
+    {
+        var left = Shortcuts(a).Where(x => x != gone).ToList();
+        SetNames(a, "shortcuts", left.Select(x => x.Line));
+        // and Android is told which of that app's shortcuts are still held here
+        try { Launcher(a)?.PinShortcuts(gone.Package, left.Where(x => x.Package == gone.Package && x.User == gone.User).Select(x => x.Id).ToList(), UserOf(a, gone.User)); }
+        catch { }
+        a.MenuChanged();
+    }
 
     static void OpenCamera(Context c)
     {
@@ -210,29 +316,37 @@ public static class HomeScreen
         catch { Ui.Toast(c, "This phone has no camera app."); }
     }
 
-    /// <summary>The words the home menu gains as a home screen, above "apps": the apps put there by hand, then the camera.</summary>
+    /// <summary>The words the home menu gains as a home screen, above "apps": the apps and shortcuts put there by hand, then the camera.</summary>
     public static List<Row> MenuRows(MainActivity a, Func<bool> bright)
     {
         var rows = new List<Row>();
         var all = Apps(a);
         foreach (var id in Names(a, "pinned"))
         {
-            var app = all.FirstOrDefault(x => Id(x.Component) == id);
-            if (app.Component == null) continue;   // uninstalled since
+            var app = all.FirstOrDefault(x => x.Id == id);
+            if (app == null) continue;   // uninstalled since
+            rows.Add(new Row { Kind = RowKind.Menu, Title = app.Label.ToLowerInvariant(), IsCurrent = bright, Click = () => Launch(a, app), Long = () => AppMenu(a, app) });
+        }
+        foreach (var shortcut in Shortcuts(a))
+        {
+            var it = shortcut;
+            if (all.Count > 0 && !all.Any(x => x.Component.PackageName == it.Package)) continue;   // its app was removed
             rows.Add(new Row
             {
-                Kind = RowKind.Menu, Title = app.Label.ToLowerInvariant(), IsCurrent = bright,
-                Click = () => Launch(a, app.Component),
-                Long = () => Ui.Menu(a, app.Label,
-                    ("remove from the main screen", () => { SetNames(a, "pinned", Names(a, "pinned").Where(x => x != id)); a.MenuChanged(); }),
-                    ("about this app…", () => AppInfo(a, app.Component)))
+                Kind = RowKind.Menu, Title = it.Label.ToLowerInvariant(), IsCurrent = bright,
+                Click = () =>
+                {
+                    try { Launcher(a)!.StartShortcut(it.Package, it.Id, null, null, UserOf(a, it.User)); }
+                    catch (Exception ex) { Ui.Toast(a, "That shortcut no longer works.\n\n" + ex.Message); }
+                },
+                Long = () => Ui.Menu(a, it.Label, ("remove from the main screen", () => RemoveShortcut(a, it)))
             });
         }
         rows.Add(new Row { Kind = RowKind.Menu, Title = "camera", IsCurrent = bright, Click = () => OpenCamera(a) });
         return rows;
     }
 
-    /// <summary>The "apps" section: the phone's other apps, the ones opened lately first. Holding one down offers to put it on the main screen.</summary>
+    /// <summary>The "apps" section: the phone's other apps, the ones opened lately first. Holding one down offers its shortcuts, the main screen, and removing it.</summary>
     public static Page AppsPage(MainActivity a)
     {
         var page = new Page(a, "apps");
@@ -240,26 +354,15 @@ public static class HomeScreen
         {
             var all = Apps(a);
             var pinned = Names(a, "pinned");
-            Row For((string Label, ComponentName Component) app)
+            Row For(PhoneApp app) => new()
             {
-                var id = Id(app.Component);
-                var on = pinned.Contains(id);
-                return new Row
-                {
-                    Title = app.Label, Trail = on ? "on the main screen" : "",
-                    Click = () => Launch(a, app.Component),
-                    Long = () => Ui.Menu(a, app.Label,
-                        (on ? "remove from the main screen" : "add to the main screen", () =>
-                        {
-                            SetNames(a, "pinned", on ? Names(a, "pinned").Where(x => x != id) : Names(a, "pinned").Append(id));
-                            a.MenuChanged();
-                        }),
-                        ("about this app…", () => AppInfo(a, app.Component)))
-                };
-            }
+                Title = app.Label, Trail = pinned.Contains(app.Id) ? "on the main screen" : "", Sub = app.Mine ? "" : "work",
+                Click = () => Launch(a, app),
+                Long = () => AppMenu(a, app)
+            };
             var rows = new List<Row>();
             // Android keeps its own app switcher for itself; this is Phoenix's: the apps opened from here lately
-            var recent = Names(a, "recent").Select(id => all.FirstOrDefault(x => Id(x.Component) == id)).Where(x => x.Component != null).ToList();
+            var recent = Names(a, "recent").Select(id => all.FirstOrDefault(x => x.Id == id)).Where(x => x != null).Select(x => x!).ToList();
             if (recent.Count > 0)
             {
                 rows.Add(Row.Caption("RECENT"));
@@ -267,7 +370,7 @@ public static class HomeScreen
                 rows.Add(Row.Caption("ALL APPS"));
             }
             rows.AddRange(all.Select(For));
-            if (all.Count > 0) rows.Add(Row.Note("Hold an app down to put it on the main screen."));
+            if (all.Count > 0) rows.Add(Row.Note("Hold an app down for its shortcuts, to put it on the main screen, or to remove it."));
             return rows;
         }, "This phone has no other apps.");
     }
@@ -413,13 +516,24 @@ public static class HomeScreen
         });
     }
 
-    /// <summary>Every app the phone would show on its home screen, apart from Phoenix, by name.</summary>
-    static List<(string Label, ComponentName Component)> Apps(Context c)
+    /// <summary>
+    /// One app the home screen can open. Mine: it is in the owner's own profile rather than a work profile. System: it
+    /// came with the phone, so it can't be removed.
+    /// </summary>
+    public sealed record PhoneApp(string Label, ComponentName Component, UserHandle User, bool Mine, bool System)
     {
-        // Asked for often (the menu, the apps page), and slow to find out: the last answer is given at once, and when
-        // it is more than a few seconds old it is brought up to date in the background for the next time.
+        public string Id => Component.PackageName + "/" + Component.ClassName + (Mine ? "" : "@" + User.GetHashCode());
+    }
+
+    /// <summary>Every app the phone would show on its home screen, apart from Phoenix, by name.</summary>
+    static List<PhoneApp> Apps(Context c)
+    {
+        Watch(c);
+        // Asked for often (the menu, the apps page), and slow to find out: the last answer is given at once. Android says
+        // when an app is added, removed or changed (see Watch); as a safeguard, an answer over a minute old is also
+        // brought up to date in the background for the next time.
         if (_apps == null) { _apps = FindApps(c); _appsAt = System.Environment.TickCount64; return _apps; }
-        if (System.Environment.TickCount64 - _appsAt > 5000 && !_appsLooking)
+        if (System.Environment.TickCount64 - _appsAt > 60000 && !_appsLooking)
         {
             _appsLooking = true;
             var app = c.ApplicationContext!;
@@ -434,27 +548,74 @@ public static class HomeScreen
     /// <summary>The packages of every app that can be opened from the home screen.</summary>
     public static IEnumerable<string> Packages(Context c) => Apps(c).Select(x => x.Component.PackageName!).Distinct();
 
-    static List<(string Label, ComponentName Component)>? _apps;
+    static List<PhoneApp>? _apps;
     static long _appsAt;
     static volatile bool _appsLooking;
+    static bool _watching;
 
-    static List<(string Label, ComponentName Component)> FindApps(Context c)
+    /// <summary>Has Android say when an app is installed, removed, updated, or a work profile is switched on or off: the lists follow at once.</summary>
+    static void Watch(Context c)
     {
-        var found = new List<(string, ComponentName)>();
+        if (_watching) return;
+        _watching = true;
+        try { Launcher(c.ApplicationContext!)?.RegisterCallback(new AppsChanged(c.ApplicationContext!), HalcyonApp.Main); }
+        catch (Exception ex) { Halcyon.Services.AppLog.Warn("watching the phone's apps failed: " + ex.Message); }
+    }
+
+    class AppsChanged(Context c) : LauncherApps.Callback
+    {
+        void Again()
+        {
+            Task.Run(() =>
+            {
+                var found = FindApps(c);
+                _apps = found; _appsAt = System.Environment.TickCount64;
+                HalcyonApp.Main.Post(MainActivity.RefreshMenus);
+            });
+        }
+        public override void OnPackageAdded(string? packageName, UserHandle? user) => Again();
+        public override void OnPackageChanged(string? packageName, UserHandle? user) => Again();
+        public override void OnPackageRemoved(string? packageName, UserHandle? user) => Again();
+        public override void OnPackagesAvailable(string[]? packageNames, UserHandle? user, bool replacing) => Again();
+        public override void OnPackagesUnavailable(string[]? packageNames, UserHandle? user, bool replacing) => Again();
+    }
+
+    static List<PhoneApp> FindApps(Context c)
+    {
+        var found = new List<PhoneApp>();
+        var me = Process.MyUserHandle()!;
         try
         {
-            var pm = c.PackageManager!;
-            var launch = new Intent(Intent.ActionMain);
-            launch.AddCategory(Intent.CategoryLauncher);
-#pragma warning disable CA1422
-            foreach (var r in pm.QueryIntentActivities(launch, (PackageInfoFlags)0))
-#pragma warning restore CA1422
-            {
-                if (r.ActivityInfo is not { } info || info.PackageName == c.PackageName) continue;
-                found.Add((r.LoadLabel(pm)?.ToString() ?? info.PackageName!, new ComponentName(info.PackageName!, info.Name!)));
-            }
+            // Android's service for home screens: every profile's apps (a work profile's too), as a home screen shows them
+            var launcher = Launcher(c) ?? throw new InvalidOperationException("no launcher service");
+            foreach (var profile in launcher.Profiles ?? new List<UserHandle> { me })
+                foreach (var info in launcher.GetActivityList(null, profile) ?? new List<LauncherActivityInfo>())
+                {
+                    if (info.ComponentName is not { } component || component.PackageName == c.PackageName) continue;
+                    var system = info.ApplicationInfo != null && (info.ApplicationInfo.Flags & ApplicationInfoFlags.System) != 0;
+                    found.Add(new PhoneApp(info.Label ?? component.PackageName!, component, profile, profile.Equals(me), system));
+                }
         }
-        catch (Exception ex) { Halcyon.Services.AppLog.Warn("listing the phone's apps failed: " + ex.Message); }
-        return found.OrderBy(x => x.Item1, StringComparer.CurrentCultureIgnoreCase).ToList();
+        catch (Exception ex)
+        {
+            Halcyon.Services.AppLog.Warn("listing the phone's apps the home-screen way failed: " + ex.Message);
+            found.Clear();
+            try
+            {
+                var pm = c.PackageManager!;
+                var launch = new Intent(Intent.ActionMain);
+                launch.AddCategory(Intent.CategoryLauncher);
+#pragma warning disable CA1422
+                foreach (var r in pm.QueryIntentActivities(launch, (PackageInfoFlags)0))
+#pragma warning restore CA1422
+                {
+                    if (r.ActivityInfo is not { } info || info.PackageName == c.PackageName) continue;
+                    var system = info.ApplicationInfo != null && (info.ApplicationInfo.Flags & ApplicationInfoFlags.System) != 0;
+                    found.Add(new PhoneApp(r.LoadLabel(pm)?.ToString() ?? info.PackageName!, new ComponentName(info.PackageName!, info.Name!), me, true, system));
+                }
+            }
+            catch (Exception again) { Halcyon.Services.AppLog.Warn("listing the phone's apps failed: " + again.Message); }
+        }
+        return found.OrderBy(x => x.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 }

@@ -5,7 +5,7 @@ using Halcyon.Core;
 
 namespace Halcyon.Droid;
 
-public enum RowKind { Item, Caption, Strip, Text, Menu }
+public enum RowKind { Item, Caption, Strip, Text, Menu, Cover }
 
 /// <summary>One line of any list or one tile of any grid; every screen is just a function that produces these.</summary>
 public class Row
@@ -133,8 +133,8 @@ public class RowView : LinearLayout
         if (r.Rate is { } t)
         {
             _heart.Visibility = ViewStates.Visible;
-            _heart.SetImageDrawable(new IconDrawable(t.Rating > 0 ? IconKind.HeartFull : t.Rating < 0 ? IconKind.HeartBroken : IconKind.Heart,
-                t.Rating > 0 ? Th.Accent : t.Rating < 0 ? Th.FgDim : Th.FgFaint));
+            Ui.SetIcon(_heart, t.Rating > 0 ? IconKind.HeartFull : t.Rating < 0 ? IconKind.HeartBroken : IconKind.Heart,
+                t.Rating > 0 ? Th.Accent : t.Rating < 0 ? Th.FgDim : Th.FgFaint);
         }
         else _heart.Visibility = ViewStates.Gone;
     }
@@ -165,7 +165,7 @@ public class RowAdapter : BaseAdapter
     public override int Count => _rows.Count;
     public override Java.Lang.Object? GetItem(int position) => null;
     public override long GetItemId(int position) => position;
-    public override int ViewTypeCount => 5;
+    public override int ViewTypeCount => 6;
     public override int GetItemViewType(int position) => (int)_rows[position].Kind;
     public override bool IsEnabled(int position) => false;   // rows handle their own taps
     public override bool AreAllItemsEnabled() => false;
@@ -209,6 +209,29 @@ public class RowAdapter : BaseAdapter
                 word.SetOnLongClickListener(menuRow.Long == null ? null : new LongAction(menuRow.Long));
                 word.LongClickable = menuRow.Long != null;
                 return word;
+            case RowKind.Cover:
+                // An album's cover at the top of its page, large: a little over half the page's width (less on a wide
+                // screen, where it would push the songs off the page). A tap plays the album.
+                var frame = convertView as FrameLayout;
+                AspectImage picture;
+                if (frame == null)
+                {
+                    frame = new FrameLayout(_c);
+                    frame.SetPadding(Th.Dp(16), Th.Dp(6), Th.Dp(16), Th.Dp(14));
+                    picture = new AspectImage(_c);
+                    picture.SetBackgroundColor(Th.BgAlt);
+                    frame.AddView(picture);
+                }
+                else picture = (AspectImage)frame.GetChildAt(0)!;
+                var side = Math.Min((int)((parent?.Width > 0 ? parent.Width : Th.ScreenW) * 0.58f), Th.Dp(300));
+                picture.LayoutParameters = new FrameLayout.LayoutParams(side, side);
+                Art.Into(picture, r.Art, side);
+                picture.ContentDescription = r.Title;
+                var coverRow = r;
+                picture.SetOnClickListener(new ClickAction(() => coverRow.Click?.Invoke()));
+                picture.SetOnLongClickListener(coverRow.Long == null ? null : new LongAction(coverRow.Long));
+                picture.LongClickable = coverRow.Long != null;
+                return frame;
             case RowKind.Caption:
                 var cap = convertView as TextView ?? Ui.Caption(_c, "");
                 cap.Text = r.Title;
@@ -334,8 +357,11 @@ public class Page : LinearLayout
         _sortLink = Ui.Link(a, "", () => PickSort());
         _directionLink = Ui.Link(a, "▲", () => { if (_view != null) { _view.SortBy(_view.Sort); Reload(); } });
         _bar = Ui.RowOf(a);
-        _bar.SetPadding(Th.Dp(14), Th.Dp(2), Th.Dp(6), Th.Dp(4));
-        _bar.AddView(_filter, Ui.Weight());
+        // the box in line with the list under it, at both ends (the links beside it bring their own space)
+        _bar.SetPadding(Th.Dp(16), Th.Dp(2), Th.Dp(6), Th.Dp(4));
+        var filterAt = Ui.Weight();
+        filterAt.RightMargin = Th.Dp(10);
+        _bar.AddView(_filter, filterAt);
         _bar.AddView(_showLink);
         _bar.AddView(_sortLink);
         _bar.AddView(_directionLink);

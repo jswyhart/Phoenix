@@ -214,7 +214,11 @@ public static class Screens
             SetActions();
             var al = Find();
             if (al == null) return new List<Row>();
-            var rows = new List<Row> { new() { Title = al.Title, Sub = al.Artist, Art = al.ArtPath, ArtShape = 1, Click = () => P.PlayTracks(al.Tracks), Long = () => Menus.ForAlbum(a, al) } };
+            // the cover, large (the page's name and the line under it already say which album and whose); an album
+            // without one keeps the plain row
+            var rows = new List<Row> { string.IsNullOrEmpty(al.ArtPath)
+                ? new() { Title = al.Title, Sub = al.Artist, Art = al.ArtPath, ArtShape = 1, Click = () => P.PlayTracks(al.Tracks), Long = () => Menus.ForAlbum(a, al) }
+                : new() { Kind = RowKind.Cover, Title = al.Title, Art = al.ArtPath, Click = () => P.PlayTracks(al.Tracks), Long = () => Menus.ForAlbum(a, al) } };
             var multiDisc = al.Tracks.Select(t => t.DiscNo).Distinct().Count() > 1;
             var disc = -1;
             var n = 0;
