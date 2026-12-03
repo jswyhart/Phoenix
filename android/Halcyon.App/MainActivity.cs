@@ -48,11 +48,37 @@ public class MainActivity : Activity
 
     static Player P => App.Player;
 
+    bool _safe, _baseCreated;   // _safe: nothing was built here, SafeActivity is shown instead
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
+        // As a phone's home screen Phoenix must come up whatever happens: if it started in safe mode, or putting the
+        // first page together fails, the plain safe page is shown instead of stopping.
+        if (HalcyonApp.SafeMode) { GoSafe(savedInstanceState); return; }
+        try { CreatePages(savedInstanceState); }
+        catch (Exception ex)
+        {
+            HalcyonApp.EnterSafeMode("Phoenix couldn't put its first page together.", ex);
+            GoSafe(savedInstanceState);
+        }
+    }
+
+    void GoSafe(Bundle? savedInstanceState)
+    {
+        _safe = true;
+        if (!_baseCreated) { _baseCreated = true; base.OnCreate(savedInstanceState); }
+        Live.Remove(this);
+        try { StartActivity(new Intent(this, typeof(SafeActivity))); } catch { }
+        Finish();
+    }
+
+    void CreatePages(Bundle? savedInstanceState)
+    {
         Th.Apply(App.Settings.Theme, this);
+        Recents.Theme();   // Phoenix's own navigation bar, where it has one, in the same colours
         SetTheme(Th.Dark ? Android.Resource.Style.ThemeMaterialNoActionBar : Android.Resource.Style.ThemeMaterialLightNoActionBar);
         base.OnCreate(savedInstanceState);
+        _baseCreated = true;
         Window!.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Th.Bg));
 
         HomeScreen.Read(this);
@@ -191,6 +217,7 @@ public class MainActivity : Activity
         }
         OnPlayerChanged();
         if (Intent?.GetBooleanExtra("nowplaying", false) == true) ShowNowPlaying();
+        if (Intent?.GetBooleanExtra("recents", false) == true) { Intent.RemoveExtra("recents"); ShowRecents(); }
         OpenLink(Intent);
         if (EnsureMediaPermission()) _ = App.RefreshCollectionAsync();
         _ = Halcyon.Services.Listening.FlushAsync();   // listens that could not be sent last time
@@ -336,6 +363,7 @@ public class MainActivity : Activity
 
     protected override void OnDestroy()
     {
+        if (_safe) { base.OnDestroy(); return; }
         App.Lib.Changed -= OnLibraryChanged;
         App.Lib.RatingsChanged -= OnRatingsChanged;
         App.Lib.TagsChanged -= OnLibraryChanged;
@@ -359,9 +387,13 @@ public class MainActivity : Activity
         base.OnNewIntent(intent);
         // Home pressed while Phoenix (as the home screen) is already in front: back to the menu, as a home screen does.
         // Coming back from another app, it is left where it was.
-        if (intent?.HasCategory(Intent.CategoryHome) == true && HasWindowFocus) { CloseOverlays(); Navigate("home"); if (_rail == null && _stack.Count > 0) _stack[0].ToTop(); }
+        // Home pressed inside Phoenix goes to the menu (from another app it comes back to where Phoenix was left,
+        // unless that was the page of open apps, which is only ever passed through)
+        var onRecents = _recents != null && _stack.Count > 0 && _stack[^1] == _recents;
+        if (intent?.HasCategory(Intent.CategoryHome) == true && (HasWindowFocus || onRecents)) { CloseOverlays(); Navigate("home", !onRecents); if (_rail == null && _stack.Count > 0) _stack[0].ToTop(); }
         if (intent?.GetStringExtra("pivot") is { } pivot) Navigate(pivot);
         if (intent?.GetBooleanExtra("nowplaying", false) == true) ShowNowPlaying();
+        if (intent?.GetBooleanExtra("recents", false) == true) ShowRecents();
         OpenLink(intent);
     }
 
@@ -380,6 +412,10 @@ public class MainActivity : Activity
     protected override void OnResume()
     {
         base.OnResume();
+        if (_safe) return;
+        _inFront = true;
+        // something went wrong while starting, but Phoenix carried on: said once
+        if (HalcyonApp.Trouble != "") { var what = HalcyonApp.Trouble; HalcyonApp.TroubleShown(); Ui.Alert(this, what); }
         _resumed = true;
         _ = Task.Run(App.Downloads.Kick);   // downloads that stopped because the server was away try again
         if (_shade != null) LockDown.Apply(this);   // a phone handed over to Phoenix: Android's own bars and switcher stay off
@@ -707,6 +743,41 @@ public class MainActivity : Activity
     }
 
     /// <summary>The home menu gained or lost a section ("apps"): it is drawn again, and so is the page on show.</summary>
+    Page? _recents;
+    // Phoenix has been in front since before this press of the button. A press reaches here between a pause and a
+    // resume when Phoenix was already in front, and between a start and a resume when it is coming back from behind
+    // another app: so "in front" is from a resume until the next stop.
+    bool _inFront;
+
+    protected override void OnStop() { _inFront = false; base.OnStop(); }
+
+    /// <summary>
+    /// The recents button, in a system image where Phoenix is the app switcher (see Recents): the page of open apps.
+    /// Pressed again while that page is in front, it goes to the app used last, as Android's own switcher does.
+    /// </summary>
+    public void ShowRecents()
+    {
+        if (!Recents.Works) return;
+        if (_recents != null && _stack.Count > 0 && _stack[^1] == _recents && _inFront)
+        {
+            var last = Recents.List(this, 1).FirstOrDefault();
+            if (last != null) { Recents.Switch(last.Id); return; }
+        }
+        CloseOverlays();
+        if (_recents != null && _stack.Contains(_recents)) Navigate("home", false);
+        _recents = Recents.Page(this);
+        Push(_recents, false);
+    }
+
+    /// <summary>An open app was switched to from the page of open apps: the page is put away behind it.</summary>
+    public void LeaveRecents()
+    {
+        HalcyonApp.Main.PostDelayed(() =>
+        {
+            if (_recents != null && _stack.Count > 1 && _stack[^1] == _recents && !_inFront) GoBack();
+        }, 600);
+    }
+
     /// <summary>The menu and the page in front, drawn again in whichever Phoenix window is open (the phone's apps changed, a shortcut arrived).</summary>
     public static void RefreshMenus()
     {

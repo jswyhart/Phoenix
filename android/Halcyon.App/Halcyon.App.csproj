@@ -28,6 +28,8 @@
     <PackageReference Include="ZXing.Net" Version="0.16.*" />
   </ItemGroup>
 
+  <!-- Java\*.java (Phoenix as a system's app switcher, see Recents.cs) is compiled into the app by the Android SDK itself. -->
+
   <Import Project="Qualcomm.targets" />
 
 </Project>

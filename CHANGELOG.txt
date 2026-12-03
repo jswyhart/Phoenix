@@ -9,6 +9,29 @@ Not yet released
 ----------------
 
 Added
+- Android, for a system image built around Phoenix: Phoenix as the system's app switcher and
+  navigation bar, not only its home screen. When a Phoenix signed with the system's key is a
+  system app and named as the recents component (config_recentsComponentName =
+  com.halcyon.player/com.halcyon.player.MainActivity), Android's interface connects to it, and:
+  the recents button opens Phoenix's own "open apps" page, a picture of each app as it was
+  left (tap to switch, hold to close, "close all"; pressed again it goes to the last app); and
+  Phoenix draws the navigation bar itself, in its theme (back, home, open apps), since from
+  Android 15 on those buttons belong to the system's launcher. Made and tested on Android 16
+  (the AOSP emulator image BE2A.250530), three-button navigation only; the numbers Android's
+  interface is answered by belong to that version. An ordinary Phoenix is unchanged: none of
+  this switches on without the system's key.
+- Android: starting safely, for a phone whose home screen is Phoenix. Nothing that goes wrong
+  while starting stops Phoenix any more: each step is tried by itself and written to the log; a
+  collection file that can't be opened is kept under another name and a new one started (and
+  Phoenix says so); and after stopping three times in a row while starting, or when its player
+  or first page won't start, Phoenix opens in safe mode: a plain page with what went wrong, a
+  way to start again, Android's settings and the phone's apps.
+- Android: Phoenix Rescue (android/rescue), a second, very plain home screen to put beside
+  Phoenix in a system image: the phone's apps and Android's settings, 12 KB, plain Java with no
+  .NET in it, built by its own script with only the Android SDK. Android keeps using Phoenix as
+  the home screen (Rescue's entry has a lower priority); Rescue takes over when Phoenix is
+  missing or disabled or when chosen by hand, and is also in the apps list and a Quick Settings
+  tile.
 - Android: on Snapdragon phones the auto equalizer's AI model (YAMNet) runs on Qualcomm's NPU,
   through Qualcomm's QNN libraries packed with the app; other phones keep using NNAPI. The model
   is prepared for the NPU the first time (about two seconds) and that is kept for later. On a

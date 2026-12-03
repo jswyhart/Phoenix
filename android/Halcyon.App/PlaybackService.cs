@@ -97,6 +97,7 @@ public class PlaybackService : MediaBrowserService
 
     public override BrowserRoot? OnGetRoot(string clientPackageName, int clientUid, Bundle? rootHints)
     {
+        if (HalcyonApp.SafeMode) return null;   // Phoenix started without its collection or player: nothing to offer
         // media controls switched off (settings → playback): Android Auto and the system don't get Phoenix at all
         if (!App.Settings.MediaControls && clientPackageName != PackageName) return null;
         // Android asking what to offer on its "resume" card after Phoenix has stopped: only if that's allowed

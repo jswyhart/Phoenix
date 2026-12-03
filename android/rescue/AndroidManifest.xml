@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Phoenix Rescue: a second, very plain home screen to sit beside Phoenix on a phone whose home screen is Phoenix
+  (a GSI or other system image). It lists the phone's apps and opens Android's settings, and has nothing else in it:
+  no .NET, no libraries, one small class, so that whatever stops a Phoenix build from starting can't stop this.
+
+  Its home entry has a lower priority than Phoenix's, so Android keeps using Phoenix without asking; Rescue becomes
+  the home screen only when Phoenix is missing or disabled, or when it is chosen by hand. It is also an ordinary app
+  in the apps list and a Quick Settings tile, which Android's own pull-down reaches even while the home screen is
+  failing.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.halcyon.rescue">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+    <package android:name="com.halcyon.player" />
+  </queries>
+  <application android:label="Phoenix Rescue" android:icon="@android:drawable/ic_menu_revert" android:allowBackup="false"
+               android:theme="@android:style/Theme.Material.NoActionBar">
+    <activity android:name=".RescueActivity" android:exported="true" android:launchMode="singleTask"
+              android:configChanges="orientation|screenSize|keyboardHidden">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <intent-filter android:priority="-500">
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.HOME" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+    <service android:name=".RescueTile" android:exported="true" android:label="Rescue home"
+             android:icon="@android:drawable/ic_menu_revert" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

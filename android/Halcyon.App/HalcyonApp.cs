@@ -60,41 +60,132 @@ public class HalcyonApp : Application
         catch (Exception ex) { Halcyon.Services.AppLog.Error("Couldn't unpack the NPU's model", ex); }
     }
 
+    // ---------- starting safely ----------
+    // As a phone's home screen, a Phoenix that can't start leaves the phone without one. So nothing that goes wrong
+    // while starting may stop it: each step is tried by itself, a library that won't open is set aside for a new one,
+    // and when Phoenix has stopped while starting several times in a row it starts in safe mode instead: a plain page
+    // with the phone's apps and a way back in (SafeActivity).
+
+    /// <summary>Phoenix started without its collection or player: only SafeActivity is shown.</summary>
+    public static bool SafeMode { get; private set; }
+    /// <summary>What went wrong while starting, in words (shown in safe mode, or once on the first page).</summary>
+    public static string Trouble { get; private set; } = "";
+    /// <summary>Starts in a row that stopped before settling; from this many on, safe mode.</summary>
+    const int LoopAfter = 3;
+
+    Android.Content.ISharedPreferences Health => GetSharedPreferences("health", Android.Content.FileCreationMode.Private)!;
+
+    /// <summary>Phoenix has run long enough to count as started: the next start is an ordinary one again.</summary>
+    public static void Settled()
+    {
+        try { ((HalcyonApp)Android.App.Application.Context).Health.Edit()!.PutInt("starts", 0)!.Apply(); } catch { }
+    }
+
+    /// <summary>What went wrong has been shown.</summary>
+    public static void TroubleShown() => Trouble = "";
+
+    /// <summary>Safe mode from here on (something a page needs failed while it was being put together).</summary>
+    public static void EnterSafeMode(string why, Exception? ex = null)
+    {
+        SafeMode = true;
+        Trouble = why + (ex == null ? "" : "\n\n" + ex.Message);
+        try { Halcyon.Services.AppLog.Error(why, ex); } catch { }
+    }
+
+    /// <summary>One step of starting: if it fails, that is written down and the rest carries on.</summary>
+    static void Step(string what, Action act)
+    {
+        try { act(); }
+        catch (Exception ex)
+        {
+            try { Halcyon.Services.AppLog.Error("starting: " + what + " failed", ex); } catch { }
+            try { Android.Util.Log.Error("Phoenix", $"starting: {what} failed: {ex}"); } catch { }
+        }
+    }
+
+    /// <summary>The collection and settings, opened. A library file that can't be opened is kept under another name and a new one started.</summary>
+    bool OpenCollection()
+    {
+        var dir = FilesDir!.AbsolutePath;
+        try { App.Init(dir, Engine, DefaultSettings); return true; }
+        catch (Exception first)
+        {
+            Step("writing down what happened", () => Halcyon.Services.AppLog.Error("the collection couldn't be opened", first));
+            try { Android.Util.Log.Error("Phoenix", "the collection couldn't be opened: " + first); } catch { }
+            try
+            {
+                var db = System.IO.Path.Combine(dir, "library.db");
+                var aside = System.IO.Path.Combine(dir, $"library.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+                if (System.IO.File.Exists(db)) System.IO.File.Move(db, aside, true);
+                foreach (var extra in new[] { "-wal", "-shm", "-journal" }) { try { System.IO.File.Delete(db + extra); } catch { } }
+                App.Init(dir, Engine, DefaultSettings);
+                Trouble = "Phoenix couldn't open its collection, so it has started a new one. Your music files are untouched; the old collection " +
+                          "(its likes, playlists and play counts) is kept as " + System.IO.Path.GetFileName(aside) + ".\n\n" + first.Message;
+                return true;
+            }
+            catch (Exception second)
+            {
+                EnterSafeMode("Phoenix couldn't open or start its collection.", second);
+                return false;
+            }
+        }
+    }
+
     public override void OnCreate()
     {
         base.OnCreate();
-        App.Secrets = new KeystoreSecrets();
+        // how many starts in a row haven't settled (see Settled, called ten seconds into a start that is still running)
+        var starts = 1;
+        try { starts = Health.GetInt("starts", 0) + 1; Health.Edit()!.PutInt("starts", starts)!.Commit(); } catch { }
+        Main.PostDelayed(Settled, 10000);
+
+        Step("the keys", () => App.Secrets = new KeystoreSecrets());
         try { AppVersion = PackageManager!.GetPackageInfo(PackageName!, 0)!.VersionName ?? AppVersion; } catch { }
         App.DeviceName = $"{Build.Manufacturer} {Build.Model}";
         App.Ui = RunOnMain;
         App.ArtInvalidate = Art.Invalidate;
         // Music copied from the PC lives in the shared Music folder, so other players and file managers see it too.
-        App.SyncDir = System.IO.Path.Combine(Android.OS.Environment.GetExternalStoragePublicDirectory(Android.OS.Environment.DirectoryMusic!)!.AbsolutePath, "Halcyon");
-        Engine = new ExoEngine(this);
+        Step("the music folder", () => App.SyncDir = System.IO.Path.Combine(Android.OS.Environment.GetExternalStoragePublicDirectory(Android.OS.Environment.DirectoryMusic!)!.AbsolutePath, "Halcyon"));
+        Step("the log", () => Halcyon.Services.AppLog.Start(FilesDir!.AbsolutePath, "Phoenix for Android", $"{AppVersion} · {Build.Manufacturer} {Build.Model}, Android {Build.VERSION.Release}"));
+        AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => { try { Halcyon.Services.AppLog.Error("Phoenix stopped with an error", e.Exception); } catch { } };
+        if (starts > LoopAfter)
+        {
+            EnterSafeMode($"Phoenix stopped while starting, {starts - 1} times in a row, so it has started in safe mode.");
+            return;
+        }
+        try { Engine = new ExoEngine(this); }
+        catch (Exception ex) { EnterSafeMode("Phoenix couldn't start its player.", ex); return; }
         // what this device is, for the computer it syncs with: its model, and a tablet (short side 600 dp or more) or a phone
-        var dm = Resources!.DisplayMetrics!;
-        App.DeviceKind = Math.Min(dm.WidthPixels, dm.HeightPixels) / dm.Density >= 600 ? "tablet" : "phone";
-        App.DeviceName = SyncScreen.PhoneName;
-        Halcyon.Services.AppLog.Start(FilesDir!.AbsolutePath, "Phoenix for Android", $"{AppVersion} · {Build.Manufacturer} {Build.Model}, Android {Build.VERSION.Release}");
-        AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => Halcyon.Services.AppLog.Error("Phoenix stopped with an error", e.Exception);
-        App.Init(FilesDir!.AbsolutePath, Engine, DefaultSettings);
-        UseOnnxRuntime();
+        Step("what this device is", () =>
+        {
+            var dm = Resources!.DisplayMetrics!;
+            App.DeviceKind = Math.Min(dm.WidthPixels, dm.HeightPixels) / dm.Density >= 600 ? "tablet" : "phone";
+            App.DeviceName = SyncScreen.PhoneName;
+        });
+        if (!OpenCollection()) return;
+        Step("the AI model's library", UseOnnxRuntime);
         // a theme never chosen by hand follows the phone (it used to start out light)
-        if (!App.Settings.ThemePicked && App.Settings.Theme == "light") { App.Settings.Theme = "system"; App.Settings.Save(); }
-        DownloadScreens.Start(this);   // music being downloaded from a server carries on, when the phone is on Wi-Fi
-        App.Resume();   // pick up where you left off: the queue, paused where it was
-        DropDeletedSongs();   // less what has been deleted since
+        Step("the theme", () => { if (!App.Settings.ThemePicked && App.Settings.Theme == "light") { App.Settings.Theme = "system"; App.Settings.Save(); } });
+        Step("downloads", () => DownloadScreens.Start(this));   // music being downloaded from a server carries on, when the phone is on Wi-Fi
+        Step("picking up where you left off", () =>
+        {
+            App.Resume();   // the queue, paused where it was
+            DropDeletedSongs();   // less what has been deleted since
+        });
         // and kept up to date as it goes, since Android may end Phoenix without warning (a new version installed, memory short)
         App.Player.CurrentChanged += KeepQueue;
         App.Lib.Changed += () => Main.Post(DropDeletedSongs);
         App.Player.StateChanged += () => { if (!App.Player.IsPlaying) KeepQueue(); };
-        Engine.ApplyEqualizer();
+        Step("the equalizer", () => Engine.ApplyEqualizer());
         // the auto equalizer: songs are measured with the phone's own decoders, the first time they play if not before
-        Halcyon.Services.AutoEq.Decode = AudioDecode.Mono;
-        App.Player.CurrentChanged += () => Halcyon.Services.AutoEq.EnsureMeasured(App.Settings, App.Player.Current?.Track);
-        Halcyon.Services.AutoEq.Measured += t => Main.Post(() => { if (App.Player.Current?.Track == t) Engine.ApplyEqualizer(); });
-        Th.Apply(App.Settings.Theme, this);
-        PlaybackService.Watch(this);
+        Step("the auto equalizer", () =>
+        {
+            Halcyon.Services.AutoEq.Decode = AudioDecode.Mono;
+            App.Player.CurrentChanged += () => Halcyon.Services.AutoEq.EnsureMeasured(App.Settings, App.Player.Current?.Track);
+            Halcyon.Services.AutoEq.Measured += t => Main.Post(() => { if (App.Player.Current?.Track == t) Engine.ApplyEqualizer(); });
+        });
+        Step("the look", () => Th.Apply(App.Settings.Theme, this));
+        Step("the media controls", () => PlaybackService.Watch(this));
     }
 
     /// <summary>

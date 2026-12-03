@@ -60,6 +60,14 @@
     <!-- Phoenix as the phone's home screen (settings → home screen). Off until switched on there: only then does Android
          list Phoenix among the home apps. A build made to be a system's home screen (-p:PhoenixHome=true) has it on from
          the start, so a phone whose only home app is Phoenix starts into it. -->
+    <!-- Where Android's own interface (SystemUI) connects when Phoenix is the system's recents component: see
+         Java/RecentsService.java. Only SystemUI may. -->
+    <service android:name="com.halcyon.player.RecentsService" android:exported="true"
+             android:permission="android.permission.STATUS_BAR_SERVICE">
+      <intent-filter>
+        <action android:name="android.intent.action.QUICKSTEP_SERVICE" />
+      </intent-filter>
+    </service>
     <activity-alias android:name="com.halcyon.player.Home" android:targetActivity="com.halcyon.player.MainActivity"
                     android:label="Phoenix" android:enabled="${homeEnabled}" android:exported="true">
       <intent-filter>
@@ -69,6 +77,20 @@
       </intent-filter>
     </activity-alias>
   </application>
+  <!-- In a system image built around Phoenix (signed with the system's key and named as its recents component), Phoenix
+       is the app switcher too: seeing the open apps, their pictures, switching to one and closing it. Android grants
+       these to the system's own apps only; in an ordinary Phoenix they are simply not given. -->
+  <uses-permission android:name="android.permission.REAL_GET_TASKS" />
+  <uses-permission android:name="android.permission.READ_FRAME_BUFFER" />
+  <uses-permission android:name="android.permission.START_TASKS_FROM_RECENTS" />
+  <uses-permission android:name="android.permission.REMOVE_TASKS" />
+  <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
+  <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+  <!-- ... and, since Android 15 leaves the navigation buttons to the system's launcher, Phoenix's own navigation bar:
+       a window of that kind, and its Back and Home presses sent as the system's (Java/NavBar.java) -->
+  <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" />
+  <uses-permission android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
+  <uses-permission android:name="android.permission.INJECT_EVENTS" />
   <!-- As the home screen, an app can be removed from the apps list (Android asks before it does) -->
   <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
   <!-- As the home screen, Phoenix lists the phone's other apps (under "device") so they can still be opened. -->
