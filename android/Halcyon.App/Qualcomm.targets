@@ -2,9 +2,9 @@
 
   <!--
     Snapdragon phones run the AI model on Qualcomm's NPU. Two things are packed into the app for that:
-    - Qualcomm's QNN libraries, from the Qualcomm AI Runtime SDK on this computer (they are not in the repository).
-      Point QairtSdk (a property or an environment variable) at the SDK's version folder, the one holding lib\.
-      Without the SDK the app builds as before and the model runs through NNAPI.
+    - Qualcomm's QNN libraries, from android\qnn in this repository (the needed part of the Qualcomm AI Runtime SDK).
+      To use another version, point QairtSdk (a property or an environment variable) at the SDK's version folder, the
+      one holding lib\. Without the libraries the app builds as before and the model runs through NNAPI.
     - ONNX Runtime built with the QNN provider, from Microsoft's package on Maven Central.
 
     The QNN build has no NNAPI, so other phones keep the ordinary ONNX Runtime and the app carries both. .NET finds a
@@ -14,7 +14,7 @@
     then asks Android for, and Android answers with the one already loaded.
   -->
   <PropertyGroup>
-    <QairtSdk Condition="'$(QairtSdk)' == ''">E:\v2.52.0.261104\qairt\2.52.0.261104</QairtSdk>
+    <QairtSdk Condition="'$(QairtSdk)' == ''">$(MSBuildThisFileDirectory)..\qnn</QairtSdk>
     <QnnOrtVersion>1.24.3</QnnOrtVersion>
     <QnnOrtSha256>54008718839a66465534b06eb102de58b7278f8c0704c0b14c1b9b1ce3778598</QnnOrtSha256>
     <StdOrtVersion>1.24.4</StdOrtVersion>
