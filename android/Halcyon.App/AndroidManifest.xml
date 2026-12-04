@@ -63,8 +63,9 @@
          list Phoenix among the home apps. A build made to be a system's home screen (-p:PhoenixHome=true) has it on from
          the start, so a phone whose only home app is Phoenix starts into it. -->
     <!-- Where Android's own interface (SystemUI) connects when Phoenix is the system's recents component: see
-         Java/RecentsService.java. Only SystemUI may. -->
-    <service android:name="com.halcyon.player.RecentsService" android:exported="true"
+         Java/RecentsService.java. Only SystemUI may. directBootAware: SystemUI looks for it once, as the phone starts,
+         before it has been unlocked, and never connects to one it couldn't see then. -->
+    <service android:name="com.halcyon.player.RecentsService" android:exported="true" android:directBootAware="true"
              android:permission="android.permission.STATUS_BAR_SERVICE">
       <intent-filter>
         <action android:name="android.intent.action.QUICKSTEP_SERVICE" />

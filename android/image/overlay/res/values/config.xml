@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Phoenix is the system's app switcher: Android's own interface connects to its RecentsService, and Phoenix shows
+       its "open apps" page and draws the navigation bar (see android/Halcyon.App/Java). -->
+  <string name="config_recentsComponentName" translatable="false">com.halcyon.player/com.halcyon.player.MainActivity</string>
+</resources>

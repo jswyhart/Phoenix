@@ -4,12 +4,15 @@
 #   .\build.ps1                      build, signed with the .NET for Android debug key (the one Phoenix's own builds use)
 #   .\build.ps1 -Install             ... and install it on the connected phone
 #   .\build.ps1 -Keystore my.jks -KeyAlias me -StorePass ... -KeyPass ...     sign with your own key (for an image)
+#   .\build.ps1 -Key platform.pk8 -Cert platform.x509.pem                     ... or with a key and certificate as Android's source keeps them
 param(
     [string]$Sdk = $(if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { 'D:\android-sdk' }),
     [string]$Keystore = "$env:LOCALAPPDATA\Xamarin\Mono for Android\debug.keystore",
     [string]$KeyAlias = 'androiddebugkey',
     [string]$StorePass = 'android',
     [string]$KeyPass = 'android',
+    [string]$Key = '',
+    [string]$Cert = '',
     [switch]$Install
 )
 $ErrorActionPreference = 'Stop'
@@ -40,7 +43,8 @@ $zip = [System.IO.Compression.ZipFile]::Open("$out\base.apk", 'Update')
 [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$out\dex\classes.dex", 'classes.dex')
 $zip.Dispose()
 Run 'zipalign' { & "$($tools.FullName)\zipalign.exe" -f -p 4 "$out\base.apk" "$out\aligned.apk" }
-Run 'apksigner' { & "$($tools.FullName)\apksigner.bat" sign --ks $Keystore --ks-key-alias $KeyAlias --ks-pass "pass:$StorePass" --key-pass "pass:$KeyPass" --out "$out\phoenix-rescue.apk" "$out\aligned.apk" }
+if ($Key) { Run 'apksigner' { & "$($tools.FullName)\apksigner.bat" sign --key $Key --cert $Cert --out "$out\phoenix-rescue.apk" "$out\aligned.apk" } }
+else { Run 'apksigner' { & "$($tools.FullName)\apksigner.bat" sign --ks $Keystore --ks-key-alias $KeyAlias --ks-pass "pass:$StorePass" --key-pass "pass:$KeyPass" --out "$out\phoenix-rescue.apk" "$out\aligned.apk" } }
 Remove-Item "$out\base.apk", "$out\aligned.apk", "$out\classes", "$out\dex" -Recurse -Force
 "Built $out\phoenix-rescue.apk ($([math]::Round((Get-Item "$out\phoenix-rescue.apk").Length / 1KB)) KB)"
 if ($Install) { Run 'adb install' { & "$Sdk\platform-tools\adb.exe" install -r "$out\phoenix-rescue.apk" } }

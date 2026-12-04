@@ -93,6 +93,34 @@ public final class RecentsBridge {
         return lines.toArray(new String[0]);
     }
 
+    /**
+     * Switches to the app used before the one on screen (or, from Phoenix, to the one used last): the sideways swipe
+     * along the gesture bar. False when there is no such app.
+     */
+    public static boolean previous(Context c) {
+        try {
+            ArrayList<Integer> ids = new ArrayList<Integer>();
+            boolean firstShowing = false;
+            for (ActivityManager.RecentTaskInfo task : tasks(8)) {
+                Intent base = task.baseIntent;
+                ComponentName component = base != null ? base.getComponent() : null;
+                if (component == null) component = task.topActivity;
+                if (component == null || component.getPackageName().equals(c.getPackageName())) continue;
+                if (base != null && base.hasCategory(Intent.CATEGORY_HOME)) continue;
+                if (ids.isEmpty()) {
+                    // whether it is on screen now: a value Android keeps under one name or another
+                    try { firstShowing = android.app.TaskInfo.class.getField("isVisible").getBoolean(task); }
+                    catch (Throwable older) { try { firstShowing = (Boolean) android.app.TaskInfo.class.getMethod("isVisible").invoke(task); } catch (Throwable none) { } }
+                }
+                ids.add(task.taskId);
+            }
+            if (firstShowing) return ids.size() > 1 && open(ids.get(1));
+            return !ids.isEmpty() && open(ids.get(0));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** The picture Android keeps of a task as it was last seen, written small to a file; "" when there is none. */
     private static String picture(File dir, int id) {
         try {

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The permissions Android keeps for the system's own apps that Phoenix uses as the app switcher and navigation bar.
+  A Phoenix signed with the system's key is given them for that reason alone; this list is for images that also insist
+  on every privileged app's permissions being written down (ro.control_privapp_permissions=enforce).
+  It goes in the image's system/etc/permissions folder.
+-->
+<permissions>
+  <privapp-permissions package="com.halcyon.player">
+    <permission name="android.permission.REAL_GET_TASKS" />
+    <permission name="android.permission.READ_FRAME_BUFFER" />
+    <permission name="android.permission.START_TASKS_FROM_RECENTS" />
+    <permission name="android.permission.REMOVE_TASKS" />
+    <permission name="android.permission.MANAGE_ACTIVITY_TASKS" />
+    <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <permission name="android.permission.STATUS_BAR_SERVICE" />
+    <permission name="android.permission.INTERNAL_SYSTEM_WINDOW" />
+    <permission name="android.permission.INJECT_EVENTS" />
+  </privapp-permissions>
+</permissions>

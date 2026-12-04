@@ -41,10 +41,21 @@ public class RecentsService extends Service {
 
     @Override public boolean onUnbind(Intent intent) { NavBar.hide(this); return false; }
 
+    /** Android's navigation setting changed (three buttons, or gestures): the bar is put up again as the other kind. */
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        NavBar.refresh(this);
+    }
+
     @Override public void onDestroy() { NavBar.hide(this); super.onDestroy(); }
 
     /** Phoenix's theme, for the navigation bar (called from the app's own side when the theme is set). */
     public static void theme(int background, int foreground) { NavBar.recolor(background, foreground); }
+
+    /** The app used before this one (the sideways swipe along the gesture bar). */
+    void previous() {
+        if (!RecentsBridge.previous(this)) show();
+    }
 
     /** Phoenix's own page of open apps (pressed again while it shows, it switches to the last app: see MainActivity). */
     void show() {

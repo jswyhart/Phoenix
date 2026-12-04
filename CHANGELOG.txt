@@ -9,6 +9,19 @@ Not yet released
 ----------------
 
 Added
+- Android, for a system image built around Phoenix: gesture navigation. With Android set to
+  gestures, Phoenix's navigation bar is a thin handle instead of three buttons: swipe up from
+  it for home, swipe up and hold for the open apps, swipe along it for the app used before.
+  Swiping in from the sides for Back is Android's own doing and works as before. The bar
+  follows Android's navigation setting as it is changed, is empty on the lock screen (and lets
+  touches through to it), and stays along the bottom when the phone is turned on its side.
+  Apps are not drawn following the finger as they are with Android's own launcher.
+- Android, for a system image: everything the image needs, built by one script
+  (android/image/build.ps1, given the image's platform key): Phoenix with its home entry on
+  and its libraries laid out beside it, Phoenix Rescue, the list of permissions, and an
+  overlay that names Phoenix as the system's app switcher for good (it used to be set by hand
+  and lost at every restart), as the folders to copy into the image. With -Install it puts
+  them on an emulator or a userdebug phone.
 - Android, as the home screen: "match the phone's wallpaper to Phoenix" (settings, home
   screen). Switched on, the phone's wallpaper (home and lock screen) is Phoenix's background
   colour and is painted again whenever the theme changes, so Android's own app switcher and
@@ -175,6 +188,9 @@ Added
     been in the background for a while with nothing playing.
 
 Fixed
+- Android, for a system image: Phoenix is connected as the app switcher from the moment the
+  phone starts. Android looks for the app switcher once, before the phone is first unlocked,
+  and Phoenix's couldn't be seen then, so after a restart it had no navigation bar.
 - Android: the wallpaper painted in Phoenix's colour is the exact colour. It was made as a
   16-bit picture, which turned the dark theme's grey slightly green.
 - Android, as the home screen: when another app puts a shortcut on the main screen ("add to
