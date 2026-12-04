@@ -41,9 +41,11 @@
     <uses-native-library android:name="libcdsprpc.so" android:required="false" />
     <!-- Android Auto: Phoenix is a media app; its music is browsed and played through PlaybackService -->
     <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+    <!-- directBootAware: as the home screen Phoenix is started before the phone is first unlocked, when its files can't
+         be read yet; it then shows only BootActivity (Boot.cs) and starts afresh once the phone is unlocked. -->
     <!-- Written out here (not left to the [Activity] attribute) so that the alias below can come after it, as Android requires. -->
     <activity android:name="com.halcyon.player.MainActivity" android:label="Phoenix" android:exported="true" android:launchMode="singleTask"
-              android:windowSoftInputMode="adjustResize"
+              android:directBootAware="true" android:windowSoftInputMode="adjustResize"
               android:configChanges="keyboardHidden|orientation|smallestScreenSize|screenLayout|screenSize|uiMode">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

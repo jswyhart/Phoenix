@@ -260,6 +260,13 @@ public static class HomeScreen
             SetNames(a, "pinned", on ? Names(a, "pinned").Where(x => x != app.Id) : Names(a, "pinned").Append(app.Id));
             a.MenuChanged();
         }));
+        var hidden = Names(a, "hidden").Contains(app.Id);
+        items.Add((hidden ? "show in the apps list again" : "hide from the apps list", () =>
+        {
+            SetNames(a, "hidden", hidden ? Names(a, "hidden").Where(x => x != app.Id) : Names(a, "hidden").Append(app.Id));
+            if (!hidden) Ui.Toast(a, $"“{app.Label}” is hidden. It is still found by search, and under “hidden apps” at the end of the list.");
+            a.MenuChanged();
+        }));
         items.Add(("about this app…", () => AppInfo(a, app)));
         if (!app.System) items.Add(("uninstall…", () => Uninstall(a, app)));
         Ui.Menu(a, app.Label, items.ToArray());
@@ -325,7 +332,13 @@ public static class HomeScreen
         {
             var app = all.FirstOrDefault(x => x.Id == id);
             if (app == null) continue;   // uninstalled since
-            rows.Add(new Row { Kind = RowKind.Menu, Title = app.Label.ToLowerInvariant(), IsCurrent = bright, Click = () => Launch(a, app), Long = () => AppMenu(a, app) });
+            var key = PhoneNotifications.WaitingKey(app.Component.PackageName!, app.User);
+            rows.Add(new Row
+            {
+                // a work profile's copy of an app says so, since the owner's own may be there beside it
+                Kind = RowKind.Menu, Title = app.Label.ToLowerInvariant() + (app.Mine ? "" : " (work)"), IsCurrent = bright, Dot = () => _waiting.Contains(key),
+                Click = () => Launch(a, app), Long = () => AppMenu(a, app)
+            });
         }
         foreach (var shortcut in Shortcuts(a))
         {
@@ -352,14 +365,11 @@ public static class HomeScreen
         var page = new Page(a, "apps");
         return page.List(() =>
         {
-            var all = Apps(a);
-            var pinned = Names(a, "pinned");
-            Row For(PhoneApp app) => new()
-            {
-                Title = app.Label, Trail = pinned.Contains(app.Id) ? "on the main screen" : "", Sub = app.Mine ? "" : "work",
-                Click = () => Launch(a, app),
-                Long = () => AppMenu(a, app)
-            };
+            var everything = Apps(a);
+            var hidden = Names(a, "hidden").ToHashSet();
+            var all = everything.Where(x => !hidden.Contains(x.Id)).ToList();
+            var put = everything.Count - all.Count;
+            Row For(PhoneApp app) => AppRow(a, app);
             var rows = new List<Row>();
             // Android keeps its own app switcher for itself; this is Phoenix's: the apps opened from here lately
             var recent = Names(a, "recent").Select(id => all.FirstOrDefault(x => x.Id == id)).Where(x => x != null).Select(x => x!).ToList();
@@ -370,9 +380,49 @@ public static class HomeScreen
                 rows.Add(Row.Caption("ALL APPS"));
             }
             rows.AddRange(all.Select(For));
-            if (all.Count > 0) rows.Add(Row.Note("Hold an app down for its shortcuts, to put it on the main screen, or to remove it."));
+            if (put > 0) rows.Add(new Row { Title = "hidden apps…", Trail = put.ToString(), Click = () => a.Push(HiddenPage(a)) });
+            if (everything.Count > 0) rows.Add(Row.Note("Hold an app down for its shortcuts, to put it on the main screen, to hide it from this list, or to remove it."));
             return rows;
         }, "This phone has no other apps.");
+    }
+
+    /// <summary>One app as a line in a list: its name, where it is ("work", "on the main screen"), a tap opens it, holding offers the rest.</summary>
+    static Row AppRow(MainActivity a, PhoneApp app) => new()
+    {
+        Title = app.Label,
+        Trail = _waiting.Contains(PhoneNotifications.WaitingKey(app.Component.PackageName!, app.User)) ? "●" : Names(a, "pinned").Contains(app.Id) ? "on the main screen" : "",
+        Sub = app.Mine ? "" : "work",
+        Click = () => Launch(a, app),
+        Long = () => AppMenu(a, app)
+    };
+
+    /// <summary>The apps hidden from the list: still opened from here, and put back by holding one down.</summary>
+    static Page HiddenPage(MainActivity a)
+    {
+        var page = new Page(a, "hidden apps");
+        return page.List(() =>
+        {
+            var hidden = Names(a, "hidden").ToHashSet();
+            var rows = Apps(a).Where(x => hidden.Contains(x.Id)).Select(x => AppRow(a, x)).ToList();
+            if (rows.Count > 0) rows.Add(Row.Note("Hold an app down to show it in the apps list again."));
+            return rows;
+        }, "No apps are hidden.");
+    }
+
+    /// <summary>The phone's apps whose names match what was typed into search (hidden ones too), best matches first.</summary>
+    public static List<Row> SearchRows(MainActivity a, string query)
+    {
+        var rows = new List<Row>();
+        var words = query.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (!On || words.Length == 0 || query.TrimStart().StartsWith('#')) return rows;
+        var compare = System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
+        const System.Globalization.CompareOptions loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+        var found = Apps(a).Where(x => words.All(w => compare.IndexOf(x.Label, w, loose) >= 0))
+            .OrderBy(x => compare.IsPrefix(x.Label, words[0], loose) ? 0 : 1).Take(8).ToList();
+        if (found.Count == 0) return rows;
+        rows.Add(Row.Caption($"APPS  {found.Count}"));
+        rows.AddRange(found.Select(x => AppRow(a, x)));
+        return rows;
     }
 
     // ---------- the phone's own settings, the ones an app is allowed to show and change ----------
@@ -560,6 +610,20 @@ public static class HomeScreen
         _watching = true;
         try { Launcher(c.ApplicationContext!)?.RegisterCallback(new AppsChanged(c.ApplicationContext!), HalcyonApp.Main); }
         catch (Exception ex) { Halcyon.Services.AppLog.Warn("watching the phone's apps failed: " + ex.Message); }
+        // and which apps have a notification waiting, for the dot beside an app on the main screen (only where Phoenix
+        // has been allowed to see the phone's notifications, for its pull-down)
+        PhoneNotifications.Changed += () => HalcyonApp.Main.Post(NotesChanged);
+        NotesChanged();
+    }
+
+    static HashSet<string> _waiting = new();
+
+    static void NotesChanged()
+    {
+        var now = PhoneNotifications.Waiting();
+        if (now.SetEquals(_waiting)) return;
+        _waiting = now;
+        MainActivity.RefreshMenus();
     }
 
     class AppsChanged(Context c) : LauncherApps.Callback

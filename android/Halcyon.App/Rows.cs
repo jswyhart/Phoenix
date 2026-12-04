@@ -16,6 +16,7 @@ public class Row
     public Action? Click, Long;
     public Track? Rate;               // shows the like/dislike heart for this song
     public Func<bool>? IsCurrent;     // drawn in the accent colour while true
+    public Func<bool>? Dot;           // a home-menu word with a small accent dot after it while true (an app with a notification waiting)
     public bool Dim;
     public List<Row>? Strip;          // Kind == Strip: tiles in a sideways-scrolling row
 
@@ -198,7 +199,16 @@ public class RowAdapter : BaseAdapter
                 if (zune) { word.SetPadding(Th.Dp(20), -(int)(size * 0.10f), Th.Dp(12), 0); word.SetHeight((int)(size * 1.04f)); }
                 else word.SetPadding(Th.Dp(20), 0, Th.Dp(12), (int)(size * 0.12f));
                 word.SetIncludeFontPadding(false);
-                word.Text = r.Title;
+                if (r.Dot?.Invoke() == true)
+                {
+                    var dotted = new Android.Text.SpannableString(r.Title + " ●");
+                    dotted.SetSpan(new Android.Text.Style.ForegroundColorSpan(Th.Accent), r.Title.Length, dotted.Length(), Android.Text.SpanTypes.ExclusiveExclusive);
+                    dotted.SetSpan(new Android.Text.Style.SuperscriptSpan(), r.Title.Length, dotted.Length(), Android.Text.SpanTypes.ExclusiveExclusive);   // raised, so it isn't read as a full stop
+                    dotted.SetSpan(new Android.Text.Style.RelativeSizeSpan(0.28f), r.Title.Length, dotted.Length(), Android.Text.SpanTypes.ExclusiveExclusive);
+                    word.TextFormatted = dotted;
+                    word.ContentDescription = r.Title + ", has notifications";
+                }
+                else { word.Text = r.Title; word.ContentDescription = null; }
                 word.SetTextColor(r.IsCurrent?.Invoke() == false ? Th.FgDim : Th.Fg);
                 word.Background = Ui.Ripple();
                 word.SetOnClickListener(null);

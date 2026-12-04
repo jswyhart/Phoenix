@@ -554,6 +554,7 @@ public static class Screens
             if (query.Trim() == "") return rows;
             var found = Lib.Search(query);
             var (albums, songs, videos, books) = (found.Albums, found.Songs, found.Videos, found.Books);
+            rows.AddRange(HomeScreen.SearchRows(a, query));   // as the home screen: the phone's apps by name, first
             // tags worth tapping next: a tap puts that #tag into the search box
             if (found.Tags.Count > 0)
             {

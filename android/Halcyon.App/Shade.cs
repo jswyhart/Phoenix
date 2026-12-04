@@ -344,6 +344,24 @@ public class PhoneNotifications : Android.Service.Notification.NotificationListe
         return found.OrderByDescending(x => x.When).Select(x => x.Note).ToList();
     }
 
+    /// <summary>
+    /// The apps with a notification waiting (ones that can be cleared: not a download in progress, a call, music
+    /// playing), each as its package and the profile it is in (see WaitingKey): a work copy of an app is another app.
+    /// </summary>
+    public static HashSet<string> Waiting()
+    {
+        var found = new HashSet<string>();
+        try
+        {
+            foreach (var sbn in _live?.GetActiveNotifications() ?? Array.Empty<Android.Service.Notification.StatusBarNotification>())
+                if (sbn.IsClearable && sbn.PackageName is { } package) found.Add(WaitingKey(package, sbn.User));
+        }
+        catch { }
+        return found;
+    }
+
+    public static string WaitingKey(string package, Android.OS.UserHandle? user) => package + "@" + (user?.GetHashCode() ?? 0);
+
     /// <summary>Does what tapping the notification would: opens the app at the thing it is about.</summary>
     public static bool Open(PhoneNote n)
     {

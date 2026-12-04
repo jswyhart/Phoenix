@@ -54,6 +54,8 @@ public class MainActivity : Activity
     {
         // As a phone's home screen Phoenix must come up whatever happens: if it started in safe mode, or putting the
         // first page together fails, the plain safe page is shown instead of stopping.
+        // switched on but not unlocked yet: Phoenix's files can't be read, and a plain page says so until they can
+        if (HalcyonApp.Locked) { GoSafe(savedInstanceState, typeof(BootActivity)); return; }
         if (HalcyonApp.SafeMode) { GoSafe(savedInstanceState); return; }
         try { CreatePages(savedInstanceState); }
         catch (Exception ex)
@@ -63,12 +65,12 @@ public class MainActivity : Activity
         }
     }
 
-    void GoSafe(Bundle? savedInstanceState)
+    void GoSafe(Bundle? savedInstanceState, Type? page = null)
     {
         _safe = true;
         if (!_baseCreated) { _baseCreated = true; base.OnCreate(savedInstanceState); }
         Live.Remove(this);
-        try { StartActivity(new Intent(this, typeof(SafeActivity))); } catch { }
+        try { StartActivity(new Intent(this, page ?? typeof(SafeActivity)).AddFlags(ActivityFlags.ClearTop | ActivityFlags.SingleTop)); } catch { }
         Finish();
     }
 
@@ -76,6 +78,7 @@ public class MainActivity : Activity
     {
         Th.Apply(App.Settings.Theme, this);
         Recents.Theme();   // Phoenix's own navigation bar, where it has one, in the same colours
+        BootActivity.Remember(this);   // and the page shown before the phone is first unlocked
         SetTheme(Th.Dark ? Android.Resource.Style.ThemeMaterialNoActionBar : Android.Resource.Style.ThemeMaterialLightNoActionBar);
         base.OnCreate(savedInstanceState);
         _baseCreated = true;
@@ -1019,9 +1022,9 @@ public class MainActivity : Activity
 /// <summary>
 /// Where Android sends an app's request to put a shortcut on the home screen ("add to Home screen" in a browser, a
 /// contact, a playlist in another app) when Phoenix is the home app. It has nothing to show: the shortcut goes on the
-/// main screen and this closes.
+/// main screen and this closes. It is kept out of Phoenix's own task, so the app that asked stays in front.
 /// </summary>
-[Activity(Name = "com.halcyon.player.PinActivity", Exported = true, NoHistory = true, ExcludeFromRecents = true, Theme = "@android:style/Theme.Translucent.NoTitleBar")]
+[Activity(Name = "com.halcyon.player.PinActivity", Exported = true, NoHistory = true, ExcludeFromRecents = true, TaskAffinity = "", Theme = "@android:style/Theme.Translucent.NoTitleBar")]
 [IntentFilter(new[] { "android.content.pm.action.CONFIRM_PIN_SHORTCUT" })]
 public class PinActivity : Activity
 {

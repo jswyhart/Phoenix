@@ -131,9 +131,34 @@ public class HalcyonApp : Application
         }
     }
 
+    /// <summary>
+    /// The phone has been switched on but not unlocked yet, so Phoenix's files can't be read: nothing was started, and
+    /// only BootActivity is shown. Phoenix starts afresh when the phone is unlocked.
+    /// </summary>
+    public static bool Locked { get; private set; }
+
+    class Unlocked(Action then) : Android.Content.BroadcastReceiver
+    {
+        public override void OnReceive(Android.Content.Context? context, Android.Content.Intent? intent) => then();
+    }
+
+    /// <summary>Unlocked: this Phoenix, which started without its files, ends, and Android starts it again as an ordinary one.</summary>
+    void WaitForUnlock()
+    {
+        try
+        {
+            var filter = new Android.Content.IntentFilter(Android.Content.Intent.ActionUserUnlocked);
+            var heard = new Unlocked(() => Process.KillProcess(Process.MyPid()));
+            if (OperatingSystem.IsAndroidVersionAtLeast(33)) RegisterReceiver(heard, filter, Android.Content.ReceiverFlags.NotExported);
+            else RegisterReceiver(heard, filter);
+        }
+        catch (Exception ex) { try { Android.Util.Log.Error("Phoenix", "waiting for the phone to be unlocked failed: " + ex); } catch { } }
+    }
+
     public override void OnCreate()
     {
         base.OnCreate();
+        if (BootActivity.Locked(this)) { Locked = true; WaitForUnlock(); return; }
         // how many starts in a row haven't settled (see Settled, called ten seconds into a start that is still running)
         var starts = 1;
         try { starts = Health.GetInt("starts", 0) + 1; Health.Edit()!.PutInt("starts", starts)!.Commit(); } catch { }

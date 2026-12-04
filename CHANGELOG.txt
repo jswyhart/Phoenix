@@ -9,6 +9,16 @@ Not yet released
 ----------------
 
 Added
+- Android, as the home screen: before the phone is unlocked for the first time after being
+  switched on, when Android still keeps every app's files locked away, Phoenix shows a plain
+  page of its own (the time, the date, the battery, "unlock to continue", in the colours of the
+  theme in use) instead of Android's blank "Phone is starting" page, and starts afresh, as
+  itself, the moment the phone is unlocked.
+- Android, as the home screen: search also finds the phone's apps by name, listed first; an app
+  can be hidden from the apps list (hold it down; hidden apps are under "hidden apps" at the
+  end of the list and still found by search); and an app on the main screen has a small dot
+  after its name while it has a notification waiting (where Phoenix has been allowed to see
+  the phone's notifications), as does its line in the apps list.
 - Android, for a system image built around Phoenix: Phoenix as the system's app switcher and
   navigation bar, not only its home screen. When a Phoenix signed with the system's key is a
   system app and named as the recents component (config_recentsComponentName =
@@ -158,6 +168,10 @@ Added
     been in the background for a while with nothing playing.
 
 Fixed
+- Android, as the home screen: when another app puts a shortcut on the main screen ("add to
+  Home screen"), that app stays in front; Phoenix used to come forward over it. A work
+  profile's copy of an app on the main screen says "(work)", so it can be told from the
+  owner's own.
 - Android: a Snapdragon whose NPU refuses the AI model is asked once, not at every start.
 - Android: when the AI model can't be downloaded, the settings row says so (and why) instead of
   going back to "tap to download".
