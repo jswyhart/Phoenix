@@ -85,6 +85,7 @@ public class MainActivity : Activity
         Window!.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Th.Bg));
 
         HomeScreen.Read(this);
+        HomeScreen.KeepWallpaper(this);   // the phone's wallpaper in the theme's background colour, where that is switched on
         // As the phone's home screen (on a phone): Phoenix's own status line and pull-down instead of Android's.
         var ownBar = HomeScreen.On && !Th.Wide;
         var root = new FrameLayout(this);
@@ -314,7 +315,7 @@ public class MainActivity : Activity
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
-        if (requestCode == ReqHome) { MenuChanged(); return; }
+        if (requestCode == ReqHome) { HomeScreen.KeepWallpaper(this); MenuChanged(); return; }
         // Android's "save this network?" or "turn Bluetooth on?" closed: the page shows how things are now
         if (requestCode == ReqConnections) { HalcyonApp.Main.PostDelayed(() => { if (_stack.Count > 0 && !IsDestroyed) _stack[^1].Reload(); }, 600); return; }   // Android's "choose a home app" closed, whichever way
         if (resultCode != Result.Ok || data?.Data is not { } uri) return;

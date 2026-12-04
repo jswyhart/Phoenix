@@ -9,6 +9,13 @@ Not yet released
 ----------------
 
 Added
+- Android, as the home screen: "match the phone's wallpaper to Phoenix" (settings, home
+  screen). Switched on, the phone's wallpaper (home and lock screen) is Phoenix's background
+  colour and is painted again whenever the theme changes, so Android's own app switcher and
+  lock screen match Phoenix. It takes the place of "paint the app switcher in Phoenix's
+  colour", which had to be done again by hand after every theme change, and is now offered on
+  a phone locked down to Phoenix as well. Off until switched on; on from the start in a
+  Phoenix built to be a system's home screen.
 - Android, as the home screen: before the phone is unlocked for the first time after being
   switched on, when Android still keeps every app's files locked away, Phoenix shows a plain
   page of its own (the time, the date, the battery, "unlock to continue", in the colours of the
@@ -168,6 +175,8 @@ Added
     been in the background for a while with nothing playing.
 
 Fixed
+- Android: the wallpaper painted in Phoenix's colour is the exact colour. It was made as a
+  16-bit picture, which turned the dark theme's grey slightly green.
 - Android, as the home screen: when another app puts a shortcut on the main screen ("add to
   Home screen"), that app stays in front; Phoenix used to come forward over it. A work
   profile's copy of an app on the main screen says "(work)", so it can be told from the

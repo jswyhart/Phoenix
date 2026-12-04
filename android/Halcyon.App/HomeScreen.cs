@@ -89,25 +89,64 @@ public static class HomeScreen
         }
     }
 
-    /// <summary>The settings rows (settings → home screen).</summary>
+    // ---------- the phone's wallpaper, kept in Phoenix's background colour ----------
+    // With Phoenix as the home screen the wallpaper is only ever seen in Android's own places: behind the cards of its
+    // app switcher, on its lock screen, and for a moment between apps. Kept in Phoenix's background colour, those match.
+
+    /// <summary>The home entry is on as the app was built (a Phoenix made to be a system's home screen), not switched on by hand.</summary>
+    static bool BuiltIn(Context c)
+    {
+#pragma warning disable CA1422
+        try { return c.PackageManager!.GetActivityInfo(Entry(c), PackageInfoFlags.MatchDisabledComponents)?.Enabled == true; }
+#pragma warning restore CA1422
+        catch { return false; }
+    }
+
+    /// <summary>The wallpaper follows Phoenix's theme. Off until chosen, except in a Phoenix built to be the system's home screen.</summary>
+    public static bool WallpaperOn(Context c) => Prefs(c).GetBoolean("wallpaper", BuiltIn(c));
+
     /// <summary>
-    /// Makes the phone's wallpaper (home and lock screen) one plain colour, Phoenix's background. With Phoenix as the
-    /// home screen the wallpaper is only ever seen behind the cards of Android's app switcher, which then matches.
+    /// Brings the wallpaper (home and lock screen) up to date with the theme, when that is switched on and Phoenix is
+    /// the home screen: one plain colour, Phoenix's background. Done only when the colour has changed since last time.
     /// </summary>
-    public static void PaintWallpaper(MainActivity a)
+    public static void KeepWallpaper(Context c, bool say = false)
     {
         try
         {
-            var size = a.Resources!.DisplayMetrics!;
-            var picture = Android.Graphics.Bitmap.CreateBitmap(Math.Max(size.WidthPixels, 16), Math.Max(size.HeightPixels, 16), Android.Graphics.Bitmap.Config.Rgb565!)!;
-            picture.EraseColor(Th.Bg);
-            Android.App.WallpaperManager.GetInstance(a)!.SetBitmap(picture);
-            picture.Recycle();
-            Ui.Toast(a, "Android's app switcher now has Phoenix's colour behind it");
+            if (!WallpaperOn(c) || !IsHome(c)) return;
+            var colour = Th.Bg.ToArgb();
+            if (Prefs(c).GetInt("wallpaperColour", 0) == colour) return;
+            var app = c.ApplicationContext!;
+            var size = app.Resources!.DisplayMetrics!;
+            int w = Math.Max(size.WidthPixels, 16), h = Math.Max(size.HeightPixels, 16);
+            Task.Run(() =>
+            {
+                try
+                {
+                    var picture = Android.Graphics.Bitmap.CreateBitmap(w, h, Android.Graphics.Bitmap.Config.Argb8888!)!;   // full colour: a 16-bit picture gets the colour slightly wrong (a green tint on dark grey)
+                    picture.EraseColor(colour);
+                    Android.App.WallpaperManager.GetInstance(app)!.SetBitmap(picture);
+                    picture.Recycle();
+                    Prefs(app).Edit()!.PutInt("wallpaperColour", colour)!.Apply();
+                    if (say) HalcyonApp.Main.Post(() => Ui.Toast(app, "The phone's wallpaper is now Phoenix's background colour"));
+                }
+                catch (Exception ex)
+                {
+                    Halcyon.Services.AppLog.Warn("the wallpaper couldn't be changed: " + ex.Message);
+                    if (say) HalcyonApp.Main.Post(() => Ui.Toast(app, "The wallpaper couldn't be changed: " + ex.Message));
+                }
+            });
         }
-        catch (Exception ex) { Ui.Alert(a, "The wallpaper couldn't be changed: " + ex.Message); }
+        catch (Exception ex) { Halcyon.Services.AppLog.Warn("the wallpaper couldn't be changed: " + ex.Message); }
     }
 
+    static void SetWallpaper(MainActivity a, bool on)
+    {
+        Prefs(a).Edit()!.PutBoolean("wallpaper", on)!.Remove("wallpaperColour")!.Apply();
+        if (on) KeepWallpaper(a, true);
+    }
+
+    /// <summary>The settings rows (settings → home screen).</summary>
     public static void SettingsRows(MainActivity a, List<Row> rows, Page page)
     {
         var isHome = IsHome(a);
@@ -131,6 +170,20 @@ public static class HomeScreen
             {
                 Title = "this phone's settings…", Sub = "brightness, when the screen turns off, the lock screen, volumes, storage",
                 Click = () => a.Push(PhonePage(a))
+            });
+        if (On)
+            rows.Add(new Row
+            {
+                Title = "match the phone's wallpaper to Phoenix", Trail = WallpaperOn(a) ? "on" : "off",
+                Sub = !isHome ? "once Phoenix is the home app: the wallpaper becomes Phoenix's background colour, and follows its theme"
+                    : WallpaperOn(a) ? "the wallpaper is Phoenix's background colour and follows its theme, so Android's app switcher and lock screen match"
+                    : "makes the wallpaper Phoenix's background colour and keeps it so when the theme changes, so Android's app switcher and lock screen match",
+                Click = () =>
+                {
+                    if (WallpaperOn(a)) { SetWallpaper(a, false); Ui.Toast(a, "The wallpaper is left as it is from now on. Choose another in Android's settings."); page.Reload(); }
+                    else Ui.Confirm(a, "Replace the phone's wallpaper with Phoenix's background colour?\n\nThe wallpaper there now is replaced, on the home and lock screen, " +
+                                       "and it is changed again whenever Phoenix's theme changes.", "Replace", () => { SetWallpaper(a, true); page.Reload(); });
+                }
             });
         if (On)
         {
@@ -160,12 +213,6 @@ public static class HomeScreen
                         ? "Android's pull-down is closed when it opens over Phoenix, which shows its own"
                         : "switch Phoenix on under Android's Accessibility settings (installed apps): Android's pull-down is then closed when it opens over Phoenix. It can't read the screen.",
                     Click = () => Start(a, new Intent(Android.Provider.Settings.ActionAccessibilitySettings))
-                });
-                rows.Add(new Row
-                {
-                    Title = "paint the app switcher in Phoenix's colour…", Sub = "Android's app switcher shows the phone's wallpaper behind its cards: this makes the wallpaper Phoenix's background colour",
-                    Click = () => Ui.Confirm(a, "Replace the phone's wallpaper with Phoenix's background colour?\n\nAndroid's app switcher shows the wallpaper behind its cards, so it then matches Phoenix. " +
-                                                "The wallpaper there now is replaced (home and lock screen); do it again after changing Phoenix's theme.", "Replace", () => PaintWallpaper(a))
                 });
                 rows.Add(new Row
                 {

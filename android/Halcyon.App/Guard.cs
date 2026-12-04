@@ -15,7 +15,7 @@ namespace Halcyon.Droid;
 ///
 /// Android's app switcher is left alone. It used to be turned away in favour of Phoenix's "apps" page, but that can
 /// only be done once the switcher has already opened, so the screen flashed however it was covered up. Its backdrop
-/// is the phone's wallpaper, which Phoenix can paint in its own colour instead (see HomeScreen.PaintWallpaper).
+/// is the phone's wallpaper, which Phoenix can paint in its own colour instead (see HomeScreen.KeepWallpaper).
 /// </summary>
 [Service(Name = "com.halcyon.player.Guard", Label = "Phoenix", Exported = true, Permission = "android.permission.BIND_ACCESSIBILITY_SERVICE")]
 [IntentFilter(new[] { "android.accessibilityservice.AccessibilityService" })]
