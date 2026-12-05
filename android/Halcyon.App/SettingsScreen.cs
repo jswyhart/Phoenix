@@ -6,48 +6,67 @@ using Halcyon.Services;
 namespace Halcyon.Droid;
 
 /// <summary>
-/// Settings, arranged like the Windows app's: the groups SOFTWARE, PC and SERVERS across the top, the chosen group's
-/// categories listed underneath, and each category's options on a page of its own.
+/// Settings: one list of categories under a few headings (your collection, sound, look, connections, about), and each
+/// category's options on a page of its own. The categories are the Windows app's, grouped for a phone.
 /// </summary>
 public static class SettingsScreen
 {
     static Settings S => App.Settings;
 
-    /// <summary>The groups and their categories: (id, name, what it holds).</summary>
+    /// <summary>The headings and their categories: (id, name, what it holds).</summary>
     public static readonly Dictionary<string, (string Id, string Name, string About)[]> Groups = new()
     {
-        ["software"] = new[]
+        ["your collection"] = new[]
         {
-            ("collection", "Collection", "folders for music, videos, pictures and books; rescan"),
-            ("metadata", "Metadata", "Discogs, for album details and covers"),
-            ("playback", "Playback", "equalizer and volume levelling"),
-            ("listening", "Listening", "stats, and sending listens to Last.fm or ListenBrainz"),
+            ("collection", "Folders", "where your music, videos, pictures and books are; rescan"),
+            ("metadata", "Metadata", "where album details and covers come from, and filling in what is missing"),
             ("lyrics", "Lyrics", "looking lyrics up on LRCLIB"),
-            ("display", "Display", "theme, size, visualizer, and which sections are shown"),
-            ("home", "Home screen", "make this phone a music player: Phoenix as its home screen"),
-            ("storage", "Storage", "music downloaded from your servers; back up and restore"),
-            ("updates", "Updates", "look for a newer Phoenix"),
-            ("logs", "Logs", "export what happened, to send when something goes wrong")
+            ("storage", "Downloads and backup", "music kept from your servers; back up and restore")
         },
-        ["pc"] = new[] { ("sync", "Sync options", "copy music from Phoenix on your PC, and use this phone as its remote") },
-        ["servers"] = new[] { ("jellyfin", "Jellyfin", "a Jellyfin server's music, videos and books"), ("plex", "Plex", "a Plex Media Server's music and videos") }
+        ["sound"] = new[]
+        {
+            ("playback", "Playback", "picking up where you left off, media controls, even loudness"),
+            ("sound", "Equalizer", "equalizer, auto equalizer, headphone correction"),
+            ("listening", "Listening", "stats, and sending listens to Last.fm or ListenBrainz")
+        },
+        ["look"] = new[]
+        {
+            ("display", "Display", "theme, size, visualizer, and which sections are shown"),
+            ("home", "Home screen", "make this phone a music player: Phoenix as its home screen")
+        },
+        ["connections"] = new[]
+        {
+            ("sync", "Sync with PC", "copy music from Phoenix on your PC, and use this phone as its remote"),
+            ("jellyfin", "Jellyfin", "a Jellyfin server's music, videos and books"),
+            ("plex", "Plex", "a Plex Media Server's music and videos")
+        },
+        ["about"] = new[]
+        {
+            ("updates", "Updates", "look for a newer Phoenix; this version"),
+            ("logs", "Logs", "export what happened, to send when something goes wrong")
+        }
     };
 
-    static string _group = "software";
-    static CancellationTokenSource? _autoEqScan, _aiDownload;
+    static CancellationTokenSource? _autoEqScan, _aiDownload, _fill;
     static string _aiStatus = "";
     static string _autoEqStatus = "measures with the phone's own decoders, one song at a time";
+    static string _fillStatus = "";
+    static Page? _metadataPage;   // the metadata page open now: filling in albums goes on while it is left and come back to
 
     public static Page Build(MainActivity a)
     {
         var page = new Page(a, "settings");
-        page.Chips(() => new[] { "SOFTWARE", "PC", "SERVERS" }, () => _group.ToUpperInvariant(), g => _group = g.ToLowerInvariant());
         page.Actions(("find a setting", () => Ui.Ask(a, "Find a setting", "for example: equalizer, theme, pairing", "", q => { if (q.Trim() != "") a.Push(Found(a, q)); })));
-        return page.List(() => Groups[_group].Select(c => new Row
+        return page.List(() =>
         {
-            Title = c.Name, Sub = c.About,
-            Click = () => a.Push(Category(a, c.Id, c.Name))
-        }).ToList());
+            var rows = new List<Row>();
+            foreach (var (heading, categories) in Groups)
+            {
+                rows.Add(Row.Caption(heading.ToUpperInvariant()));
+                rows.AddRange(categories.Select(c => new Row { Title = c.Name, Sub = c.About, Click = () => a.Push(Category(a, c.Id, c.Name)) }));
+            }
+            return rows;
+        });
     }
 
     /// <summary>
@@ -80,6 +99,7 @@ public static class SettingsScreen
     {
         var page = new Page(a, title);
         var note = "";
+        if (category == "metadata") _metadataPage = page;
 
         void Save() { S.Save(); page.Reload(); }
 
@@ -214,7 +234,6 @@ public static class SettingsScreen
 
             if (category == "sync")
             {
-            rows.Add(Row.Caption("SYNC WITH PC"));
             rows.Add(new Row
             {
                 Title = "sync with pc…", Click = () => a.Push(SyncScreen.Build(a)),
@@ -247,7 +266,8 @@ public static class SettingsScreen
             {
                 Title = "size", Trail = S.UiSize switch { 1 => "small", 2 => "normal", 3 => "large", 4 => "larger", _ => "fit this screen" },
                 Sub = "how big text, pictures and buttons are",
-                Click = () => { S.UiSize = (S.UiSize + 1) % 5; S.Save(); a.ApplyThemeAndRestart("display"); }
+                Click = () => Ui.Menu(a, "Size", new[] { (0, "fit this screen"), (1, "small"), (2, "normal"), (3, "large"), (4, "larger") }
+                    .Select(x => ((x.Item1 == S.UiSize ? "●  " : "○  ") + x.Item2, (Action)(() => { if (S.UiSize == x.Item1) return; S.UiSize = x.Item1; S.Save(); a.ApplyThemeAndRestart("display"); }))).ToArray())
             });
             rows.Add(new Row
             {
@@ -260,9 +280,12 @@ public static class SettingsScreen
 
             if (category == "home") HomeScreen.SettingsRows(a, rows, page);
 
-            if (category == "playback")
+            if (category is "playback" or "sound")
             {
             var engine = HalcyonApp.Engine;
+            if (category == "playback")
+            {
+            rows.Add(Row.Caption("STARTING"));
             rows.Add(new Row
             {
                 Title = "pick up where I left off", Trail = S.ResumeOnStart ? "on" : "off",
@@ -280,10 +303,13 @@ public static class SettingsScreen
             });
             rows.Add(new Row
             {
-                Title = "offer to resume Phoenix", Trail = S.ResumeCard ? "on" : "off",
-                Sub = "Android's card for carrying on where you left off, after Phoenix has stopped",
+                Title = "offer to carry on after Phoenix stops", Trail = S.ResumeCard ? "on" : "off",
+                Sub = "Android's media card keeps a “resume” button for Phoenix after it has been closed",
                 Click = () => { S.ResumeCard = !S.ResumeCard; S.Save(); page.Reload(); }
             });
+            }
+            if (category == "sound")
+            {
             rows.Add(Row.Caption("EQUALIZER"));
             rows.Add(new Row { Title = "equalizer", Trail = S.EqEnabled ? "on" : "off", Sub = engine.EqTrouble, Click = () => { S.EqEnabled = !S.EqEnabled; S.Save(); engine.ApplyEqualizer(); page.Reload(); } });
             if (S.EqEnabled)
@@ -299,7 +325,7 @@ public static class SettingsScreen
             rows.Add(Row.Caption("AUTO EQUALIZER"));
             rows.Add(new Row
             {
-                Title = "adjust each song by itself", Trail = S.AutoEq ? "on" : "off",
+                Title = "auto equalizer", Trail = S.AutoEq ? "on" : "off",
                 Sub = "each song is measured once and the equalizer is set for it as it plays, on top of your own",
                 Click = () => { S.AutoEq = !S.AutoEq; S.Save(); engine.ApplyEqualizer(); Halcyon.Services.AutoEq.EnsureMeasured(S, App.Player.Current?.Track); page.Reload(); }
             });
@@ -308,14 +334,14 @@ public static class SettingsScreen
                 var profile = Halcyon.Services.AutoEq.Profiles.FirstOrDefault(x => x.Id == S.AutoEqProfile) ?? Halcyon.Services.AutoEq.Profiles[0];
                 rows.Add(new Row
                 {
-                    Title = "sound", Trail = profile.Name, Sub = profile.About,
-                    Click = () => Ui.Menu(a, "Sound", Halcyon.Services.AutoEq.Profiles.Select(x => ((x.Id == S.AutoEqProfile ? "●  " : "○  ") + $"{x.Name}: {x.About}",
+                    Title = "aim for", Trail = profile.Name, Sub = profile.About,
+                    Click = () => Ui.Menu(a, "Aim for", Halcyon.Services.AutoEq.Profiles.Select(x => ((x.Id == S.AutoEqProfile ? "●  " : "○  ") + $"{x.Name}: {x.About}",
                         (Action)(() => { S.AutoEqProfile = x.Id; S.Save(); engine.ApplyEqualizer(); page.Reload(); }))).ToArray())
                 });
                 var store = Halcyon.Services.AutoEq.Stores.FirstOrDefault(x => x.Id == S.AutoEqStore) ?? Halcyon.Services.AutoEq.Stores[0];
                 rows.Add(new Row
                 {
-                    Title = "keep measurements", Sub = store.Name,
+                    Title = "keep the measurements", Sub = store.Name,
                     Click = () => Ui.Menu(a, "Keep measurements", Halcyon.Services.AutoEq.Stores.Select(x => ((x.Id == S.AutoEqStore ? "●  " : "○  ") + x.Name,
                         (Action)(() => { S.AutoEqStore = x.Id; S.Save(); page.Reload(); }))).ToArray())
                 });
@@ -413,7 +439,11 @@ public static class SettingsScreen
                 catch (Exception ex) { Ui.Toast(a, "couldn't reach AutoEq: " + ex.Message); }
             });
 
-            rows.Add(Row.Caption("VOLUME LEVELLING"));
+            rows.Add(Row.Note("The equalizer is the phone's own, so how many bands it has depends on the phone; the ten bands here are read off at its bands. Changes apply from the next song."));
+            }
+            if (category == "playback")
+            {
+            rows.Add(Row.Caption("EVEN LOUDNESS"));
             rows.Add(new Row
             {
                 Title = "even out loudness", Trail = S.Levelling ? "on" : "off",
@@ -427,12 +457,12 @@ public static class SettingsScreen
                     Sub = "keeps an album's loud and quiet songs as they are to each other",
                     Click = () => { S.LevelByAlbum = !S.LevelByAlbum; S.Save(); page.Reload(); }
                 });
-            rows.Add(Row.Note("These apply from the next song. The equalizer is the phone's own, so how many bands it has depends on the phone; the ten bands here are read off at its bands."));
+            rows.Add(Row.Note("These apply from the next song."));
+            }
             }
 
             if (category == "lyrics")
             {
-            rows.Add(Row.Caption("LYRICS"));
             rows.Add(new Row
             {
                 Title = "find lyrics by itself", Trail = S.LyricsAuto ? "on" : "off",
@@ -444,17 +474,106 @@ public static class SettingsScreen
 
             if (category == "metadata")
             {
-            rows.Add(Row.Caption("DISCOGS"));
+            rows.Add(Row.Note("Album details, track names and covers can come from several places. Switch on the ones you want and give each a weight: " +
+                              "when Phoenix fills in missing info it asks the highest weight first, then the next for whatever is still missing. " +
+                              "Every source except the album folder's pictures is sent the artist and album names."));
+            rows.Add(Row.Caption("SOURCES"));
+            foreach (var source in Metadata.Sources)
+            {
+                var src = source;
+                var set = Metadata.Setting(src.Id);
+                var noKey = src.KeyHelp != null && !src.Ready;
+                rows.Add(new Row
+                {
+                    Title = src.Name, Sub = src.Gives, Dim = !set.Enabled,
+                    Trail = !set.Enabled ? "off" : noKey ? "needs its key" : $"weight {set.Weight}",
+                    Click = () => SourceMenu(src)
+                });
+            }
+            var order = Metadata.Ranked();
+            rows.Add(Row.Note(order.Count == 0 ? "No source is switched on and ready." : "Asked in this order: " + string.Join("  →  ", order.Select(x => x.Name)) + "."));
+
+            rows.Add(Row.Caption("CHANGES"));
             rows.Add(new Row
             {
-                Title = "personal access token", Sub = S.DiscogsToken == "" ? "not set  ·  needed for album lookups" : "saved (encrypted on this device)",
-                Click = () => Ui.Ask(a, "Discogs token", "paste your personal access token", "", t => { S.DiscogsToken = t.Trim(); Save(); }, true)
+                Title = "write changes into my music files", Trail = S.WriteTagsToFiles ? "on" : "off",
+                Sub = S.WriteTagsToFiles ? "changed info and covers are also written into the song files on this phone"
+                    : "changed info and covers are kept in Phoenix's collection only; your files stay as they are",
+                Click = () => { S.WriteTagsToFiles = !S.WriteTagsToFiles; Save(); }
             });
+            rows.Add(new Row
+            {
+                Title = _fill != null ? "stop filling in" : "fill in albums missing info",
+                Sub = _fillStatus != "" ? _fillStatus : "asks your sources, by weight, about every album that has no cover, year or genre",
+                Click = () => FillIn()
+            });
+            rows.Add(Row.Note("To look one album up yourself, hold it down and choose “find album info…”; “album info comes from…” there ties it to one source, or to none. " +
+                              "Identifying songs by sound (AcoustID) is in Phoenix on the computer only: it needs a program that Android can't run."));
+
+            void SourceMenu(IMetaSource src)
+            {
+                var set = Metadata.Setting(src.Id);
+                var items = new List<(string, Action)>
+                {
+                    (set.Enabled ? "switch off" : "switch on", () => { set.Enabled = !set.Enabled; Save(); }),
+                    ($"weight: {set.Weight}…", () => Ui.Menu(a, $"{src.Name}: weight", Enumerable.Range(0, 11).Reverse()
+                        .Select(w => ((w == set.Weight ? "●  " : "○  ") + w + (w == 10 ? "  (asked first)" : w == 0 ? "  (asked last)" : ""), (Action)(() => { set.Weight = w; Save(); }))).ToArray()))
+                };
+                if (src.KeyHelp != null)
+                    items.Add((src.Ready ? "change its key…" : "enter its key…", () => Ui.Ask(a, src.Name + " key", src.KeyHelp, "", key =>
+                    {
+                        key = key.Trim();
+                        if (src.Id == "discogs") S.DiscogsToken = key;
+                        else if (key == "") S.Keys.Remove(src.Id);
+                        else S.Keys[src.Id] = key;
+                        Save();
+                        Ui.Toast(a, key == "" ? $"{src.Name} key removed" : $"{src.Name} key saved (encrypted on this phone)");
+                    }, true)));
+                Ui.Menu(a, src.Name, items.ToArray());
+            }
+
+            void FillIn()
+            {
+                if (_fill != null) { _fill.Cancel(); return; }
+                var ranked = Metadata.Ranked();
+                if (ranked.Count == 0) { Ui.Alert(a, "Switch on at least one source first (a source with a key needs its key)."); return; }
+                var albums = App.Lib.Albums.Where(al => al.Title != "Unknown Album" && (al.ArtPath == "" || al.Year == 0 || al.Genre == "") && Metadata.For(al).Count > 0).ToList();
+                if (albums.Count == 0) { _fillStatus = "every album already has a cover, year and genre"; page.Reload(); return; }
+                Ui.Confirm(a, $"{Fmt.Plural(albums.Count, "album")} {(albums.Count == 1 ? "is" : "are")} missing a cover, year or genre.\n\nPhoenix will ask your sources in order of weight " +
+                              $"({string.Join(", ", ranked.Select(x => x.Name))}) and fill in only what is missing" + (S.WriteTagsToFiles ? ", and write it into your music files" : "") +
+                              ". Albums tied to one source use only that source. This takes a few seconds per album.", "Fill in", async () =>
+                {
+                    if (_fill != null) return;
+                    _fill = new CancellationTokenSource();
+                    var stop = _fill;
+                    int done = 0, matched = 0;
+                    try
+                    {
+                        foreach (var album in albums)
+                        {
+                            if (stop.IsCancellationRequested) break;
+                            _fillStatus = $"matching {++done} of {albums.Count}: {album.Artist} – {album.Title}";
+                            _metadataPage?.Reload();
+                            try
+                            {
+                                var found = await Metadata.FillAsync(album, stop.Token);
+                                if (!found.Any) continue;
+                                // only the gaps are filled: the album keeps its own title and artist
+                                var fill = new DiscogsRelease(0, "", "", found.Year, found.Genre, "", found.CoverUrl, new());
+                                await App.Lib.ApplyReleaseAsync(album, fill, albumInfo: found.Year > 0 || found.Genre != "", titles: false, cover: found.Cover != null, coverBytes: found.Cover);
+                                matched++;
+                            }
+                            catch { /* this album is skipped */ }
+                        }
+                        _fillStatus = $"filled in {matched} of {albums.Count} albums" + (stop.IsCancellationRequested ? " (stopped)" : "");
+                    }
+                    finally { _fill = null; _metadataPage?.Reload(); }
+                });
+            }
             }
 
             if (category == "jellyfin")
             {
-            rows.Add(Row.Caption("JELLYFIN"));
             if (App.Jellyfin.IsConnected)
             {
                 rows.Add(new Row { Title = S.JellyfinUrl, Sub = $"signed in as {S.JellyfinUser}  ·  {App.Lib.Tracks.Count(t => t.Source == "jellyfin")} songs, {App.Lib.Videos.Count(v => v.Source == "jellyfin")} videos, {App.Lib.Books.Count(b => b.Source == "jellyfin")} books" });
@@ -474,7 +593,6 @@ public static class SettingsScreen
 
             if (category == "plex")
             {
-            rows.Add(Row.Caption("PLEX"));
             if (App.Plex.IsConnected)
             {
                 rows.Add(new Row { Title = S.PlexUrl, Sub = $"{App.Lib.Tracks.Count(t => t.Source == "plex")} songs, {App.Lib.Videos.Count(v => v.Source == "plex")} videos" });

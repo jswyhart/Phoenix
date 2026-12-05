@@ -109,6 +109,8 @@ final class NavBar extends View {
         NavBar bar = showing;
         showing = null;
         if (bar == null) return;
+        bar.removeCallbacks(bar.held);
+        if (bar.speed != null) { bar.speed.recycle(); bar.speed = null; }
         try { c.unregisterReceiver(bar.lockChanged); } catch (Throwable ignored) { }
         try { ((WindowManager) c.getSystemService(Context.WINDOW_SERVICE)).removeViewImmediate(bar); } catch (Throwable ignored) { }
     }
@@ -154,18 +156,26 @@ final class NavBar extends View {
 
     /** Locked or unlocked: drawn again, and while locked touches go through the bar to the lock screen under it. */
     private void lockState() {
+        lockedNow = askLocked();
         invalidate();
         try {
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) getLayoutParams();
-            int flags = locked() ? lp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            int flags = lockedNow ? lp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             if (flags == lp.flags) return;
             lp.flags = flags;
             ((WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE)).updateViewLayout(this, lp);
         } catch (Throwable ignored) { }
     }
 
-    /** The lock screen is up: the bar shows nothing and does nothing until the phone is unlocked. */
-    private boolean locked() {
+    /**
+     * The lock screen is up: the bar shows nothing and does nothing until the phone is unlocked. Android is asked when
+     * the screen goes off or on and when the phone is unlocked, and once as a touch begins, not at every movement of a
+     * finger and every drawing (each asking is a call to another program).
+     */
+    private volatile boolean lockedNow;
+    private boolean locked() { return lockedNow; }
+
+    private boolean askLocked() {
         try {
             android.app.KeyguardManager guard = (android.app.KeyguardManager) getContext().getSystemService(Context.KEYGUARD_SERVICE);
             return guard != null && guard.isKeyguardLocked();
@@ -262,7 +272,8 @@ final class NavBar extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (locked()) { pressed = -1; invalidate(); return true; }
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) lockedNow = askLocked();
+        if (locked()) { if (pressed != -1) { pressed = -1; invalidate(); } return true; }
         if (gestures) return swipe(e);
         int which = (int) Math.min(2, Math.max(0, e.getX() * 3 / Math.max(1, getWidth())));
         switch (e.getActionMasked()) {

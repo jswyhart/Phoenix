@@ -64,7 +64,7 @@ public static class Menus
         if (album != null)
         {
             items.Add(("Go to album", () => a.Push(Screens.AlbumPage(a, album.Key))));
-            items.Add(("Find album info on Discogs…", () => a.Push(Screens.Discogs(a, album))));
+            items.Add(("Find album info…", () => a.Push(Screens.AlbumInfo(a, album))));
         }
         if (inPlaylist != null)
             items.Add(("Remove from playlist", () =>
@@ -84,9 +84,27 @@ public static class Menus
             ("Add to playlist…", () => AddToPlaylist(a, () => al.Tracks)),
             }.Concat(DownloadScreens.MenuItems(a, () => al.Tracks)).Concat(new (string, Action)[] {
             (Lib.IsPinned("album", al.Key) ? "Unpin from quickplay" : "Pin to quickplay", () => Lib.TogglePin("album", al.Key, al.Title)),
-            ("Find album info on Discogs…", () => a.Push(Screens.Discogs(a, al))),
+            ("Find album info…", () => a.Push(Screens.AlbumInfo(a, al))),
+            ("Album info comes from…", () => AlbumSource(a, al)),
             ("Edit album info…", () => EditTracks(a, al.Tracks, true)),
             ("Tags for the album's songs…", () => EditTags(a, Library.SongTag, al.Tracks.Select(t => t.Id).ToList(), "Tags: " + al.Title)) }).ToArray());
+    }
+
+    /// <summary>
+    /// Which metadata source an album's missing info is filled in from: by weight like the rest (settings → metadata),
+    /// one source only, or never.
+    /// </summary>
+    static void AlbumSource(MainActivity a, Album al)
+    {
+        var now = Halcyon.Services.Metadata.SourceOf(al);
+        var items = new List<(string, Action)> { ((now == Halcyon.Services.Metadata.Auto ? "●  " : "○  ") + "any source, by weight", () => Halcyon.Services.Metadata.SetSource(al, Halcyon.Services.Metadata.Auto)) };
+        foreach (var source in Halcyon.Services.Metadata.Sources.Where(x => Halcyon.Services.Metadata.Setting(x.Id).Enabled || x.Id == now))
+        {
+            var id = source.Id;
+            items.Add(((now == id ? "●  " : "○  ") + "only " + source.Name, () => Halcyon.Services.Metadata.SetSource(al, id)));
+        }
+        items.Add(((now == Halcyon.Services.Metadata.Never ? "●  " : "○  ") + "never fill this album in", () => Halcyon.Services.Metadata.SetSource(al, Halcyon.Services.Metadata.Never)));
+        Ui.Menu(a, "Album info comes from", items.ToArray());
     }
 
     public static void ForArtist(MainActivity a, string artist)

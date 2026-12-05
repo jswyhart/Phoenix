@@ -416,7 +416,8 @@ public static class HomeScreen
             var hidden = Names(a, "hidden").ToHashSet();
             var all = everything.Where(x => !hidden.Contains(x.Id)).ToList();
             var put = everything.Count - all.Count;
-            Row For(PhoneApp app) => AppRow(a, app);
+            var pinned = Names(a, "pinned").ToHashSet();
+            Row For(PhoneApp app) => AppRow(a, app, pinned);
             var rows = new List<Row>();
             // Android keeps its own app switcher for itself; this is Phoenix's: the apps opened from here lately
             var recent = Names(a, "recent").Select(id => all.FirstOrDefault(x => x.Id == id)).Where(x => x != null).Select(x => x!).ToList();
@@ -434,10 +435,10 @@ public static class HomeScreen
     }
 
     /// <summary>One app as a line in a list: its name, where it is ("work", "on the main screen"), a tap opens it, holding offers the rest.</summary>
-    static Row AppRow(MainActivity a, PhoneApp app) => new()
+    static Row AppRow(MainActivity a, PhoneApp app, HashSet<string> pinned) => new()
     {
         Title = app.Label,
-        Trail = _waiting.Contains(PhoneNotifications.WaitingKey(app.Component.PackageName!, app.User)) ? "●" : Names(a, "pinned").Contains(app.Id) ? "on the main screen" : "",
+        Trail = _waiting.Contains(PhoneNotifications.WaitingKey(app.Component.PackageName!, app.User)) ? "●" : pinned.Contains(app.Id) ? "on the main screen" : "",
         Sub = app.Mine ? "" : "work",
         Click = () => Launch(a, app),
         Long = () => AppMenu(a, app)
@@ -450,7 +451,8 @@ public static class HomeScreen
         return page.List(() =>
         {
             var hidden = Names(a, "hidden").ToHashSet();
-            var rows = Apps(a).Where(x => hidden.Contains(x.Id)).Select(x => AppRow(a, x)).ToList();
+            var pinned = Names(a, "pinned").ToHashSet();
+            var rows = Apps(a).Where(x => hidden.Contains(x.Id)).Select(x => AppRow(a, x, pinned)).ToList();
             if (rows.Count > 0) rows.Add(Row.Note("Hold an app down to show it in the apps list again."));
             return rows;
         }, "No apps are hidden.");
@@ -468,7 +470,8 @@ public static class HomeScreen
             .OrderBy(x => compare.IsPrefix(x.Label, words[0], loose) ? 0 : 1).Take(8).ToList();
         if (found.Count == 0) return rows;
         rows.Add(Row.Caption($"APPS  {found.Count}"));
-        rows.AddRange(found.Select(x => AppRow(a, x)));
+        var pinned = Names(a, "pinned").ToHashSet();
+        rows.AddRange(found.Select(x => AppRow(a, x, pinned)));
         return rows;
     }
 
@@ -629,7 +632,9 @@ public static class HomeScreen
         // Asked for often (the menu, the apps page), and slow to find out: the last answer is given at once. Android says
         // when an app is added, removed or changed (see Watch); as a safeguard, an answer over a minute old is also
         // brought up to date in the background for the next time.
-        if (_apps == null) { _apps = FindApps(c); _appsAt = System.Environment.TickCount64; return _apps; }
+        if (_apps == null)
+            lock (AppsLock)   // one search at a time: the one begun as Phoenix started (Warm) is waited for, not repeated
+                if (_apps == null) { _apps = FindApps(c); _appsAt = System.Environment.TickCount64; }
         if (System.Environment.TickCount64 - _appsAt > 60000 && !_appsLooking)
         {
             _appsLooking = true;
@@ -645,7 +650,22 @@ public static class HomeScreen
     /// <summary>The packages of every app that can be opened from the home screen.</summary>
     public static IEnumerable<string> Packages(Context c) => Apps(c).Select(x => x.Component.PackageName!).Distinct();
 
-    static List<PhoneApp>? _apps;
+    /// <summary>
+    /// The phone's apps are looked up as Phoenix starts, off the main thread, so the home menu's first drawing doesn't
+    /// wait for it (a phone with a hundred apps takes a noticeable moment). Only as the home screen.
+    /// </summary>
+    public static void Warm(Context c)
+    {
+        var app = c.ApplicationContext!;
+        Task.Run(() =>
+        {
+            try { Read(app); if (On) Apps(app); }
+            catch (Exception ex) { Halcyon.Services.AppLog.Warn("looking the phone's apps up ahead of time failed: " + ex.Message); }
+        });
+    }
+
+    static readonly object AppsLock = new();
+    static volatile List<PhoneApp>? _apps;
     static long _appsAt;
     static volatile bool _appsLooking;
     static bool _watching;
@@ -660,7 +680,7 @@ public static class HomeScreen
         // and which apps have a notification waiting, for the dot beside an app on the main screen (only where Phoenix
         // has been allowed to see the phone's notifications, for its pull-down)
         PhoneNotifications.Changed += () => HalcyonApp.Main.Post(NotesChanged);
-        NotesChanged();
+        HalcyonApp.Main.Post(NotesChanged);   // on the main thread: this may be running on another (see Warm)
     }
 
     static HashSet<string> _waiting = new();
@@ -671,6 +691,29 @@ public static class HomeScreen
         if (now.SetEquals(_waiting)) return;
         _waiting = now;
         MainActivity.RefreshMenus();
+    }
+
+    /// <summary>
+    /// An app was removed: it leaves the main screen, the hidden apps and the recent ones, and its shortcuts go too.
+    /// Otherwise an app installed again later would come back hidden, or back on the main screen, to some surprise.
+    /// </summary>
+    static void Forget(Context c, string package, UserHandle? user)
+    {
+        try
+        {
+            var mine = user == null || user.Equals(Process.MyUserHandle());
+            var end = mine ? "" : "@" + user!.GetHashCode();
+            bool Its(string id) => id.StartsWith(package + "/", StringComparison.Ordinal) && (mine ? !id.Contains('@') : id.EndsWith(end, StringComparison.Ordinal));
+            foreach (var key in new[] { "pinned", "hidden", "recent" })
+            {
+                var names = Names(c, key);
+                if (names.Any(Its)) SetNames(c, key, names.Where(x => !Its(x)));
+            }
+            var hash = (user ?? Process.MyUserHandle()!).GetHashCode();
+            var shortcuts = Shortcuts(c);
+            if (shortcuts.Any(x => x.Package == package && x.User == hash)) SetNames(c, "shortcuts", shortcuts.Where(x => !(x.Package == package && x.User == hash)).Select(x => x.Line));
+        }
+        catch (Exception ex) { Halcyon.Services.AppLog.Warn("forgetting a removed app failed: " + ex.Message); }
     }
 
     class AppsChanged(Context c) : LauncherApps.Callback
@@ -686,7 +729,11 @@ public static class HomeScreen
         }
         public override void OnPackageAdded(string? packageName, UserHandle? user) => Again();
         public override void OnPackageChanged(string? packageName, UserHandle? user) => Again();
-        public override void OnPackageRemoved(string? packageName, UserHandle? user) => Again();
+        public override void OnPackageRemoved(string? packageName, UserHandle? user)
+        {
+            if (packageName != null) Forget(c, packageName, user);
+            Again();
+        }
         public override void OnPackagesAvailable(string[]? packageNames, UserHandle? user, bool replacing) => Again();
         public override void OnPackagesUnavailable(string[]? packageNames, UserHandle? user, bool replacing) => Again();
     }

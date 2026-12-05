@@ -211,6 +211,7 @@ public class HalcyonApp : Application
         });
         Step("the look", () => Th.Apply(App.Settings.Theme, this));
         Step("the media controls", () => PlaybackService.Watch(this));
+        Step("the phone's apps", () => HomeScreen.Warm(this));
     }
 
     /// <summary>

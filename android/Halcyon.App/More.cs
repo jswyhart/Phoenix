@@ -333,8 +333,8 @@ public static class MoreScreens
 
         if (part == "sections")
         {
-        rows.Add(Row.Caption("COLLECTION SECTIONS"));
-        rows.Add(Row.Note("Choose which sections the home menu shows. A section that is off is only hidden: nothing in it is removed."));
+        rows.Add(Row.Caption("SECTIONS ON THE HOME MENU"));
+        rows.Add(Row.Note("A section that is off is only hidden: nothing in it is removed."));
         foreach (var tab in Settings.Tabs)
         {
             var name = tab;
@@ -353,14 +353,8 @@ public static class MoreScreens
 
         if (part == "listening")
         {
-        rows.Add(Row.Caption("LISTENING"));
         rows.Add(new Row { Title = "listening stats…", Sub = "hours, plays and your top artists, albums and songs", Click = () => a.Push(Stats(a)) });
-        rows.Add(new Row
-        {
-            Title = Box(S.ScrobbleListenBrainz) + "send my listens to ListenBrainz",
-            Sub = !Listening.ListenBrainzReady ? "needs your user token (below)" : S.ListenBrainzUser != "" ? "connected as " + S.ListenBrainzUser : "token saved",
-            Click = () => { if (!Listening.ListenBrainzReady) { Ui.Toast(a, "Enter your ListenBrainz token first."); return; } S.ScrobbleListenBrainz = !S.ScrobbleListenBrainz; Save(); }
-        });
+        rows.Add(Row.Caption("LISTENBRAINZ"));
         rows.Add(new Row
         {
             Title = "ListenBrainz user token", Sub = Listening.ListenBrainzReady ? "saved (encrypted on this device)  ·  tap to change" : "from listenbrainz.org → settings",
@@ -381,10 +375,11 @@ public static class MoreScreens
         });
         rows.Add(new Row
         {
-            Title = Box(S.ScrobbleLastFm) + "send my listens to Last.fm",
-            Sub = Listening.LastFmReady ? "connected as " + S.LastFmUser : "needs an API key and secret, then “connect” (below)",
-            Click = () => { if (!Listening.LastFmReady) { Ui.Toast(a, "Connect to Last.fm first."); return; } S.ScrobbleLastFm = !S.ScrobbleLastFm; Save(); }
+            Title = "send my listens to ListenBrainz", Trail = S.ScrobbleListenBrainz ? "on" : "off",
+            Sub = !Listening.ListenBrainzReady ? "needs your user token first (above)" : S.ListenBrainzUser != "" ? "connected as " + S.ListenBrainzUser : "token saved",
+            Click = () => { if (!Listening.ListenBrainzReady) { Ui.Toast(a, "Enter your ListenBrainz token first."); return; } S.ScrobbleListenBrainz = !S.ScrobbleListenBrainz; Save(); }
         });
+        rows.Add(Row.Caption("LAST.FM"));
         rows.Add(new Row
         {
             Title = "Last.fm API key and secret", Sub = S.Keys.GetValueOrDefault("lastfm", "") != "" && S.Keys.GetValueOrDefault("lastfm_secret", "") != "" ? "saved (encrypted on this device)  ·  tap to change" : "from last.fm/api/account/create (free)",
@@ -418,6 +413,12 @@ public static class MoreScreens
                     catch (Exception ex) { App.SetStatus(""); Ui.Alert(a, "Couldn't connect to Last.fm.\n\n" + ex.Message); }
                 }
             });
+        rows.Add(new Row
+        {
+            Title = "send my listens to Last.fm", Trail = S.ScrobbleLastFm ? "on" : "off",
+            Sub = Listening.LastFmReady ? "connected as " + S.LastFmUser : "enter the API key and secret, then connect (above)",
+            Click = () => { if (!Listening.LastFmReady) { Ui.Toast(a, "Connect to Last.fm first."); return; } S.ScrobbleLastFm = !S.ScrobbleLastFm; Save(); }
+        });
         if (Listening.LastResult != "") rows.Add(Row.Note(Listening.LastResult));
         }
 
@@ -432,7 +433,7 @@ public static class MoreScreens
         if (part == "updates")
         {
         rows.Add(Row.Caption("UPDATES"));
-        rows.Add(new Row { Title = Box(S.CheckUpdates) + "look for a newer Phoenix once a day", Sub = "asks GitHub for the list of releases; nothing about you is sent", Click = () => { S.CheckUpdates = !S.CheckUpdates; Save(); } });
+        rows.Add(new Row { Title = "look for a newer Phoenix once a day", Trail = S.CheckUpdates ? "on" : "off", Sub = "asks GitHub for the list of releases; nothing about you is sent", Click = () => { S.CheckUpdates = !S.CheckUpdates; Save(); } });
         rows.Add(new Row { Title = "check now", Sub = $"this is Phoenix {a.VersionName}", Click = () => _ = a.CheckForUpdate(true) });
         }
     }

@@ -792,7 +792,7 @@ public class MainActivity : Activity
     {
         if (_stack.Count == 0) return;
         _stack[0].Reload();
-        _stack[^1].Reload();
+        if (_stack.Count > 1) _stack[^1].Reload();
     }
 
     // Android 13+ delivers back through this callback; apps built for Android 16 no longer get OnBackPressed at all.

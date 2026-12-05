@@ -141,20 +141,34 @@ public final class RecentsBridge {
                 } catch (Throwable ignored) { }
             }
             if (snapshot == null) { android.util.Log.w("Phoenix", "recents: Android has no picture of task " + id); return ""; }
+            // the picture's own number goes into the file's name: one already written for this very picture is used
+            // as it is (opening the page again costs nothing), and a new picture gets a new name, so it is shown afresh
+            String stamp;
+            try { stamp = String.valueOf(snapshot.getClass().getMethod("getId").invoke(snapshot)); }
+            catch (Throwable none) { stamp = String.valueOf(System.currentTimeMillis() / 1000); }
+            File file = new File(dir, id + "-" + stamp + ".jpg");
             HardwareBuffer buffer = (HardwareBuffer) snapshot.getClass().getMethod("getHardwareBuffer").invoke(snapshot);
-            ColorSpace space = null;
-            try { space = (ColorSpace) snapshot.getClass().getMethod("getColorSpace").invoke(snapshot); } catch (Throwable ignored) { }
-            if (buffer == null) return "";
-            Bitmap hard = Bitmap.wrapHardwareBuffer(buffer, space);
-            if (hard == null) return "";
-            Bitmap soft = hard.copy(Bitmap.Config.ARGB_8888, false);
-            int w = 360, h = Math.max(1, soft.getHeight() * w / Math.max(1, soft.getWidth()));
-            Bitmap small = Bitmap.createScaledBitmap(soft, w, h, true);
-            // the name changes with the picture, so a picture already shown isn't taken for the new one
-            File file = new File(dir, id + "-" + (System.currentTimeMillis() / 1000) + ".jpg");
-            FileOutputStream out = new FileOutputStream(file);
-            try { small.compress(Bitmap.CompressFormat.JPEG, 82, out); } finally { out.close(); }
-            return file.getAbsolutePath();
+            if (buffer == null) return file.length() > 0 ? file.getAbsolutePath() : "";
+            Bitmap hard = null, soft = null, small = null;
+            try {
+                if (file.length() > 0) return file.getAbsolutePath();
+                ColorSpace space = null;
+                try { space = (ColorSpace) snapshot.getClass().getMethod("getColorSpace").invoke(snapshot); } catch (Throwable ignored) { }
+                hard = Bitmap.wrapHardwareBuffer(buffer, space);
+                if (hard == null) return "";
+                soft = hard.copy(Bitmap.Config.ARGB_8888, false);
+                int w = 360, h = Math.max(1, soft.getHeight() * w / Math.max(1, soft.getWidth()));
+                small = Bitmap.createScaledBitmap(soft, w, h, true);
+                FileOutputStream out = new FileOutputStream(file);
+                try { small.compress(Bitmap.CompressFormat.JPEG, 82, out); } finally { out.close(); }
+                return file.getAbsolutePath();
+            } finally {
+                // a full-screen picture is some ten megabytes: given back at once, not whenever Android next tidies up
+                if (small != null && small != soft) small.recycle();
+                if (soft != null) soft.recycle();
+                if (hard != null) hard.recycle();
+                try { buffer.close(); } catch (Throwable ignored) { }
+            }
         } catch (Throwable t) {
             android.util.Log.w("Phoenix", "recents: no picture of task " + id + ": " + (t.getCause() != null ? t.getCause() : t));
             return "";

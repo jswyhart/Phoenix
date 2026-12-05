@@ -9,6 +9,16 @@ Not yet released
 ----------------
 
 Added
+- Android: the metadata settings the Windows app has. Settings, metadata lists every source
+  (pictures in the album's folder, MusicBrainz, Discogs, iTunes, Deezer, Last.fm, TheAudioDB,
+  fanart.tv): tap one to switch it on or off, set its weight, or enter its key, and the order
+  they are asked in is shown underneath. "write changes into my music files" and "fill in
+  albums missing info" (every album with no cover, year or genre, asked of the sources by
+  weight; it can be stopped) are there too. It used to hold only the Discogs token.
+  Identifying songs by sound stays on the computer: it needs a program Android can't run.
+- Android: "find album info…" (it was "find album info on Discogs…") looks an album up at any
+  source that is ready, chosen across the top of the page, and "album info comes from…" in an
+  album's menu ties the album to one source, or to none.
 - Android, for a system image built around Phoenix: gesture navigation. With Android set to
   gestures, Phoenix's navigation bar is a thin handle instead of three buttons: swipe up from
   it for home, swipe up and hold for the open apps, swipe along it for the app used before.
@@ -187,7 +197,30 @@ Added
   · Downloading goes on while Phoenix is open or playing; Android may pause it when Phoenix has
     been in the background for a while with nothing playing.
 
+Changed
+- Android: settings are one list under five headings (your collection, sound, look,
+  connections, about) instead of three groups to switch between. The equalizer, auto
+  equalizer and headphone correction have a page of their own ("Equalizer"), apart from
+  playback; the Last.fm and ListenBrainz rows are in the order they are filled in; every
+  switch shows "on" or "off" the same way; "size" is chosen from a list rather than stepped
+  through, restarting each time; and several rows are reworded ("auto equalizer", "aim for",
+  "offer to carry on after Phoenix stops", "Sync with PC", "Downloads and backup").
+
 Fixed
+- Android, as the home screen: an app that is removed leaves the main screen, the hidden apps
+  and the recent ones, and its shortcuts go with it. Its entries used to stay behind, so the
+  same app installed again later came back hidden, or back on the main screen.
+- Android, as the home screen: the phone's apps are looked up as Phoenix starts, off the main
+  thread, instead of holding up the home menu's first drawing; the apps list reads what is on
+  the main screen once rather than once for every line; and a change in the phone's apps no
+  longer draws the home menu twice.
+- Android, for a system image: the open-apps page gives back the memory its pictures of apps
+  used (a full-screen picture each, kept until Android tidied up) and writes a picture only
+  when the app's picture has changed, so opening the page again costs nothing and its
+  pictures no longer flicker. The navigation bar asks Android whether the phone is locked
+  once as a touch begins, not at every movement of a finger and every drawing.
+- Android: filling in albums' missing info shows its progress on the metadata page that is
+  open now, also after the page has been left and come back to.
 - Android, for a system image: Phoenix is connected as the app switcher from the moment the
   phone starts. Android looks for the app switcher once, before the phone is first unlocked,
   and Phoenix's couldn't be seen then, so after a restart it had no navigation bar.

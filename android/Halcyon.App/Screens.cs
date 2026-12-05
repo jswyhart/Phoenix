@@ -207,7 +207,7 @@ public static class Screens
         // a server's album can be kept on this phone: "download", then "cancel download" while it arrives, then "remove download"
         void SetActions() => page.Actions(new (string, Action)[] { ("play", () => { if (Find() is { } al) P.PlayTracks(al.Tracks); }), ("shuffle", () => { if (Find() is { } al) P.PlayShuffled(al.Tracks); }) }
             .Concat(DownloadScreens.Links(a, () => Find()?.Tracks ?? new()))
-            .Append(("discogs", () => { if (Find() is { } al) a.Push(Discogs(a, al)); })).Append(("more…", () => { if (Find() is { } al) Menus.ForAlbum(a, al); })).ToArray());
+            .Append(("album info", () => { if (Find() is { } al) a.Push(AlbumInfo(a, al)); })).Append(("more…", () => { if (Find() is { } al) Menus.ForAlbum(a, al); })).ToArray());
         SetActions();
         return page.List(() =>
         {
@@ -582,18 +582,26 @@ public static class Screens
         });
     }
 
-    // ---------- discogs ----------
+    // ---------- album info from a source ----------
 
-    /// <summary>Looks an album up on Discogs and applies the chosen release's album info, track names and cover.</summary>
-    public static Page Discogs(MainActivity a, Album album)
+    /// <summary>
+    /// Looks an album up at one of the metadata sources (settings → metadata) and applies the chosen release's album
+    /// info, track names and cover. The sources that are ready are across the top, the most trusted first.
+    /// </summary>
+    public static Page AlbumInfo(MainActivity a, Album album)
     {
-        List<DiscogsResult>? results = null;
+        List<MetaHit>? results = null;
         DiscogsRelease? release = null;
         var note = "";
         bool info = true, titles = true, cover = true, busy = false;
         var tracks = album.Tracks.ToList();
+        // the sources that can be asked: those switched on first, by weight; the one this album is tied to before all
+        var tied = Metadata.SourceOf(album);
+        var sources = Metadata.Sources.Where(x => x.Ready && x.Id != "folder")
+            .OrderByDescending(x => x.Id == tied).ThenByDescending(x => Metadata.Setting(x.Id).Enabled).ThenByDescending(x => Metadata.Setting(x.Id).Weight).ToList();
+        var source = sources.FirstOrDefault();
 
-        var page = new Page(a, "discogs");
+        var page = new Page(a, "album info");
         var artist = Ui.Input(a, "artist", album.Artist == "Unknown Artist" ? "" : album.Artist);
         var title = Ui.Input(a, "album", album.Title == "Unknown Album" ? "" : album.Title);
         page.Above(artist);
@@ -601,25 +609,33 @@ public static class Screens
 
         async Task SearchAsync()
         {
-            if (busy) return;
-            busy = true; release = null; results = null; note = "searching discogs…";
+            if (busy || source == null) return;
+            busy = true; release = null; results = null; note = $"asking {source.Name}…";
             page.Reload();
-            try { results = await App.Discogs.SearchAsync(artist.Text ?? "", title.Text ?? ""); note = results.Count == 0 ? "No releases found. Try fewer words." : ""; }
+            try { results = await source.SearchAsync(album, artist.Text ?? "", title.Text ?? ""); note = results.Count == 0 ? $"{source.Name} found nothing. Try fewer words, or another source." : ""; }
             catch (Exception ex) { note = ex.Message; }
             busy = false;
             page.Reload();
         }
 
-        async Task OpenAsync(DiscogsResult r)
+        async Task OpenAsync(MetaHit hit)
         {
-            if (busy) return;
+            if (busy || source == null) return;
             busy = true; note = "loading release…";
             page.Reload();
-            try { release = await App.Discogs.GetReleaseAsync(r.Id); note = ""; }
+            try { release = await (Metadata.Find(hit.Source) ?? source).GetAsync(hit); note = ""; }
             catch (Exception ex) { note = ex.Message; }
             busy = false;
             page.Reload();
         }
+
+        if (sources.Count > 1)
+            page.Chips(() => sources.Select(x => x.Name.ToUpperInvariant()), () => source?.Name.ToUpperInvariant() ?? "", name =>
+            {
+                if (busy) return;
+                source = sources.FirstOrDefault(x => x.Name.ToUpperInvariant() == name) ?? source;
+                _ = SearchAsync();
+            });
 
         async Task ApplyAsync()
         {
@@ -667,8 +683,8 @@ public static class Screens
             }
             return rows;
         });
-        if (App.Discogs.HasToken) _ = SearchAsync();
-        else { note = "Add your Discogs personal access token in settings first."; page.Reload(); }
+        if (source != null) _ = SearchAsync();
+        else { note = "No source is ready. Switch one on in settings → metadata (a source with a key needs its key)."; page.Reload(); }
         return page;
     }
 }
