@@ -52,6 +52,9 @@ public class RecentsService extends Service {
     /** Phoenix's theme, for the navigation bar (called from the app's own side when the theme is set). */
     public static void theme(int background, int foreground) { NavBar.recolor(background, foreground); }
 
+    /** Which way round the navigation bar's buttons go: back on the left, or (as Phoenix has them) on the right. */
+    public static void order(boolean backOnLeft) { NavBar.reorder(backOnLeft); }
+
     /** The app used before this one (the sideways swipe along the gesture bar). */
     void previous() {
         if (!RecentsBridge.previous(this)) show();

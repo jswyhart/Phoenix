@@ -28,8 +28,8 @@ public class Settings
     public List<string> BookFolders { get; set; } = new();
     public int ReaderFontSize { get; set; } = 19;
     public bool ComicRightToLeft { get; set; }   // manga: the next comic page is to the left
-    public string Theme { get; set; } = "light";
-    /// <summary>The theme was chosen by hand (until then the phone app follows the phone's light or dark setting).</summary>
+    public string Theme { get; set; } = "dark";
+    /// <summary>The theme was chosen by hand (until then the phone app is dark).</summary>
     public bool ThemePicked { get; set; }
     public string ThemeLight { get; set; } = "light";     // with the theme following the system: the theme used while it is light (desktop)
     public string ThemeDark { get; set; } = "dark";       // ...and while it is dark

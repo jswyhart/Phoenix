@@ -20,15 +20,16 @@ public static class Quick
     static string? _torchId;
     static bool _torchLooked;
     static TorchWatch? _watch;
+    static Action? _torchChanged;   // everyone who is told when the light goes on or off (each pull-down on screen)
     public static bool TorchOn { get; private set; }
 
-    class TorchWatch(Action changed) : CameraManager.TorchCallback
+    class TorchWatch : CameraManager.TorchCallback
     {
         public override void OnTorchModeChanged(string cameraId, bool enabled)
         {
             if (cameraId != _torchId) return;
             TorchOn = enabled;
-            changed();
+            _torchChanged?.Invoke();
         }
     }
 
@@ -53,17 +54,27 @@ public static class Quick
 
     public static bool HasTorch(Context c) => TorchId(c) != null;
 
-    /// <summary>Keeps <see cref="TorchOn"/> true to the light itself, whoever switched it (Android's own pull-down too).</summary>
+    /// <summary>
+    /// Keeps <see cref="TorchOn"/> true to the light itself, whoever switched it (Android's own pull-down too), and
+    /// tells <paramref name="changed"/> when it changes, until <see cref="UnwatchTorch"/>. Android is asked once, for
+    /// as long as Phoenix runs; who is told comes and goes with the windows of Phoenix. (It used to tell only the
+    /// first pull-down ever made, for good: a later one wasn't told, and the first was never let go of.)
+    /// </summary>
     public static void WatchTorch(Context c, Action changed)
     {
-        if (_watch != null || TorchId(c) == null) return;
+        if (TorchId(c) == null) return;
+        _torchChanged -= changed;
+        _torchChanged += changed;
+        if (_watch != null) return;
         try
         {
-            _watch = new TorchWatch(changed);
-            ((CameraManager)c.GetSystemService(Context.CameraService)!).RegisterTorchCallback(_watch, HalcyonApp.Main);
+            _watch = new TorchWatch();
+            ((CameraManager)c.ApplicationContext!.GetSystemService(Context.CameraService)!).RegisterTorchCallback(_watch, HalcyonApp.Main);
         }
         catch { _watch = null; }
     }
+
+    public static void UnwatchTorch(Action changed) => _torchChanged -= changed;
 
     public static void SetTorch(Context c, bool on)
     {

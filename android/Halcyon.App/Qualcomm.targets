@@ -28,8 +28,11 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(UseQualcomm)' == 'true'">
-    <!-- the package's own Android library (libonnxruntime.so for every kind of processor) is left out; see above -->
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="$(StdOrtVersion)" ExcludeAssets="build;buildTransitive" />
+    <!-- the package's own Android library (libonnxruntime.so for every kind of processor) is left out; see above.
+         So are all its other libraries ("native"): to NuGet a 64-bit ARM Android is also a 64-bit ARM Linux, and
+         newer .NET SDKs then pack the package's Linux libonnxruntime.so into the app, under the very name that must
+         stay free, a library Android can't load. The Android one is unpacked from the package's folder below. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="$(StdOrtVersion)" ExcludeAssets="build;buildTransitive;native" />
     <AndroidNativeLibrary Include="$(StdOrtLib)" Abi="arm64-v8a" />
     <AndroidNativeLibrary Include="$(StdOrtLibX64)" Abi="x86_64" />
     <AndroidNativeLibrary Include="$(QnnOrtLib)" Abi="arm64-v8a" />

@@ -83,11 +83,7 @@ public class ShadeView : LinearLayout
             switches.AddView(word);
             _switches.Add((word, on));
         }
-        if (Quick.HasTorch(a))
-        {
-            Quick.WatchTorch(a, () => Update());
-            Switch("flashlight", () => Quick.TorchOn, () => Quick.SetTorch(a, !Quick.TorchOn));
-        }
+        if (Quick.HasTorch(a)) Switch("flashlight", () => Quick.TorchOn, () => Quick.SetTorch(a, !Quick.TorchOn));
         Switch("scan a code", null, () => { Close(); a.ShowScanner(); });
         Switch("rotate", () => Quick.Rotates(a), () => Quick.ToggleRotate(a));
         Switch("do not disturb", () => Quick.Quiet(a), () => Quick.ToggleQuiet(a));
@@ -167,7 +163,8 @@ public class ShadeView : LinearLayout
         _notesScroll = new ScrollView(a);
         _notesScroll.AddView(_notes);
         AddView(_notesScroll, new LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
-        PhoneNotifications.Changed += () => HalcyonApp.Main.Post(() => { _notesStale = true; if (IsOpen) Update(); });
+        _notesChanged = () => HalcyonApp.Main.Post(() => { _notesStale = true; if (IsOpen) Update(); });
+        _torchChanged = () => Update();
 
         var handle = Ui.Text(a, "close", 14, Th.FgDim);
         handle.Gravity = GravityFlags.Center;
@@ -176,6 +173,28 @@ public class ShadeView : LinearLayout
         handle.Background = Ui.Ripple();
         handle.Click += (_, _) => Close();
         AddView(handle, Ui.Fill());
+    }
+
+    // What the pull-down is told from outside its own window (the phone's notifications, the flashlight) it is told
+    // only while it is on screen. These are kept by Phoenix as a whole, which outlives any one window: a pull-down
+    // that stayed listed there after its window closed was never let go of, and its whole window with it (one more
+    // each time the theme changed or the page of open apps was opened afresh).
+    readonly Action _notesChanged, _torchChanged;
+
+    protected override void OnAttachedToWindow()
+    {
+        base.OnAttachedToWindow();
+        PhoneNotifications.Changed -= _notesChanged;
+        PhoneNotifications.Changed += _notesChanged;
+        Quick.WatchTorch(_a, _torchChanged);
+        _notesStale = true;   // whatever came and went while it was away
+    }
+
+    protected override void OnDetachedFromWindow()
+    {
+        PhoneNotifications.Changed -= _notesChanged;
+        Quick.UnwatchTorch(_torchChanged);
+        base.OnDetachedFromWindow();
     }
 
     /// <summary>The room at the top of the screen that Android's bar used to take: the line is centred in it, and the panel starts below it.</summary>

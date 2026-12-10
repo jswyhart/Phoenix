@@ -3,4 +3,8 @@
   <!-- Phoenix is the system's app switcher: Android's own interface connects to its RecentsService, and Phoenix shows
        its "open apps" page and draws the navigation bar (see android/Halcyon.App/Java). -->
   <string name="config_recentsComponentName" translatable="false">com.halcyon.player/com.halcyon.player.MainActivity</string>
+
+  <!-- Android's own pages (its settings, its dialogs) start out dark, as Phoenix does: 2 is "dark theme on". It is
+       only where a newly set up phone starts; the switch in Android's display settings works as ever. -->
+  <integer name="config_defaultNightMode">2</integer>
 </resources>

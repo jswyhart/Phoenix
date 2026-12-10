@@ -118,7 +118,25 @@ public class NowPlayingView : LinearLayout
         _landscape = a.Resources!.Configuration!.Orientation == Android.Content.Res.Orientation.Landscape;
         Arrange();
 
-        HalcyonApp.Engine.VideoSize += (_, _) => FitVideo();
+        _videoSized = (_, _) => FitVideo();
+    }
+
+    // The player is Phoenix's own, one for as long as it runs, and outlives any one window: it tells this page a
+    // video's size only while the page is on screen. Left listed there for good, a window that had closed was never
+    // let go of, nor anything in it (one more each time the theme or size was changed).
+    readonly Action<int, int> _videoSized;
+
+    protected override void OnAttachedToWindow()
+    {
+        base.OnAttachedToWindow();
+        HalcyonApp.Engine.VideoSize -= _videoSized;
+        HalcyonApp.Engine.VideoSize += _videoSized;
+    }
+
+    protected override void OnDetachedFromWindow()
+    {
+        HalcyonApp.Engine.VideoSize -= _videoSized;
+        base.OnDetachedFromWindow();
     }
 
     readonly LinearLayout _body;
