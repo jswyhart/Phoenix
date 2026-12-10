@@ -8,9 +8,10 @@ namespace Halcyon.Droid;
 
 /// <summary>
 /// Wi-Fi and Bluetooth as pages of Phoenix (while it is the phone's home screen), in place of Android's settings pages:
-/// the networks nearby and joining one; the paired devices, and pairing a new one. Android keeps a few steps for
-/// itself, which show as small Android dialogs: switching Wi-Fi on or off, saving a network, switching Bluetooth on,
-/// and confirming a pairing.
+/// the networks nearby and joining one; the paired devices, and pairing a new one. In a system image built around
+/// Phoenix (Phone.Can) all of it is Phoenix's own: the switches, joining and forgetting a network, connecting and
+/// forgetting a device. As an ordinary app Android keeps a few steps for itself, which show as small Android dialogs:
+/// switching Wi-Fi on or off, saving a network, switching Bluetooth on, and confirming a pairing.
 /// </summary>
 public static class Connections
 {
@@ -32,15 +33,36 @@ public static class Connections
 
     public static Page WifiPage(MainActivity a)
     {
-        var page = new Page(a, "wi-fi");
+        var page = new Page(a, "wi-fi") { FollowsPhone = true };
         var wifi = (WifiManager)a.ApplicationContext!.GetSystemService(Context.WifiService)!;
+        // a system Phoenix: the switch is its own to flip, and so are seeing the networks as Android's settings do,
+        // joining one and forgetting one
+        bool flips = Phone.Can(a, "wifi"), system = Phone.Can(a, "wifi-join");
+
+        void Later(int ms) => HalcyonApp.Main.PostDelayed(() => { if (page.IsAttachedToWindow) page.Reload(); }, ms);
+
         page.Actions(("look again", () =>
         {
 #pragma warning disable CA1422
             try { wifi.StartScan(); } catch { }
 #pragma warning restore CA1422
-            HalcyonApp.Main.PostDelayed(page.Reload, 3500);
+            Later(3500);
         }));
+
+        // Android says when it has looked around, and when a network is joined or left: the list follows by itself
+        var heard = new Heard(_ => { if (page.IsAttachedToWindow) page.Reload(); });
+        var filter = new IntentFilter(WifiManager.ScanResultsAvailableAction);
+        filter.AddAction(WifiManager.NetworkStateChangedAction);
+        filter.AddAction(WifiManager.WifiStateChangedAction);
+        try { a.RegisterReceiver(heard, filter); } catch { }
+        page.Closed = () => { try { a.UnregisterReceiver(heard); } catch { } };
+
+        void Do(string what, string value, string done)
+        {
+            var why = Phone.Set(a, what, value);
+            Ui.Toast(a, why != "" ? why : done);
+            Later(600); Later(2500); Later(7000);
+        }
 
         void Join(string ssid, string capabilities)
         {
@@ -51,7 +73,7 @@ public static class Connections
                 Open(a, Android.Provider.Settings.ActionWifiSettings);
                 return;
             }
-            void Save(string? password)
+            void Ask(string? password)
             {
                 try
                 {
@@ -70,6 +92,23 @@ public static class Connections
                 }
                 catch (Exception ex) { Ui.Alert(a, "Couldn't join " + ssid + ".\n\n" + ex.Message); }
             }
+            void Save(string? password)
+            {
+                if (system)
+                {
+                    var kind = password == null ? "open" : capabilities.Contains("SAE") && !capabilities.Contains("PSK") ? "sae" : "psk";
+                    var why = Phone.Set(a, "wifi-join", $"{ssid}\t{kind}\t{password}");
+                    if (why == "")
+                    {
+                        Ui.Toast(a, $"Joining {ssid}… If it doesn't connect, the password may be wrong: tap it again to forget it, and start over.");
+                        Later(2500); Later(7000);
+                        return;
+                    }
+                    // Android wouldn't take it straight from Phoenix: its own question instead, as on any other phone
+                    Halcyon.Services.AppLog.Warn("joining a Wi-Fi network from Phoenix itself failed: " + why);
+                }
+                Ask(password);
+            }
             if (!secured) { Save(null); return; }
             Ui.Ask(a, ssid, "password", "", pw => { if (pw.Length >= 8) Save(pw); else Ui.Toast(a, "A Wi-Fi password has at least 8 characters."); }, true);
         }
@@ -80,12 +119,19 @@ public static class Connections
             var state = HomeScreen.WifiState(a);
             rows.Add(new Row
             {
-                Title = "wi-fi", Trail = state, Sub = "Android keeps the switch for itself: tap to open it",
-                Click = () => Open(a, Build.VERSION.SdkInt >= BuildVersionCodes.Q ? "android.settings.panel.action.WIFI" : Android.Provider.Settings.ActionWifiSettings)
+                Title = "wi-fi", Trail = state, Sub = flips ? "" : "Android keeps the switch for itself: tap to open it",
+                Click = () =>
+                {
+                    if (!flips) { Open(a, Build.VERSION.SdkInt >= BuildVersionCodes.Q ? "android.settings.panel.action.WIFI" : Android.Provider.Settings.ActionWifiSettings); return; }
+                    var why = Phone.Set(a, "wifi", state == "off" ? "1" : "0");
+                    if (why != "") Ui.Toast(a, why);
+                    Later(600); Later(2500);
+                }
             });
             if (state == "off") { rows.Add(Row.Note("Wi-Fi is off.")); return rows; }
 
-            if (!WifiPermissions.All(p => Has(a, p)))
+            // a system Phoenix may see the networks as Android's own settings do; any other must first be allowed to
+            if (!system && !WifiPermissions.All(p => Has(a, p)))
                 rows.Add(new Row
                 {
                     Title = "show the networks nearby…",
@@ -94,6 +140,11 @@ public static class Connections
                 });
             else
             {
+                // the networks Android remembers (their passwords stay with Android): Android's number for each, by name
+                var saved = new Dictionary<string, string>();
+                if (system)
+                    foreach (var line in Phone.Get(a, "wifi-saved").Split('\n'))
+                        if (line.Split('\t') is { Length: 2 } p && p[1] != "") saved.TryAdd(p[1], p[0]);
                 var current = "";
 #pragma warning disable CA1422
                 try { current = (wifi.ConnectionInfo?.SSID ?? "").Trim('"'); } catch { }
@@ -109,22 +160,39 @@ public static class Connections
                     var caps = n.Capabilities ?? "";
                     var open = !(caps.Contains("WPA") || caps.Contains("SAE") || caps.Contains("WEP") || caps.Contains("EAP"));
                     var joined = ssid == current && state == "connected";
+                    var known = saved.TryGetValue(ssid, out var id);
                     rows.Add(new Row
                     {
-                        Title = ssid, Trail = joined ? "connected" : Signal(n.Level), Sub = open ? "open" : "secured",
+                        Title = ssid, Trail = joined ? "connected" : Signal(n.Level), Sub = (open ? "open" : "secured") + (known ? "  ·  saved" : ""),
                         IsCurrent = () => joined,
-                        Click = () => { if (!joined) Join(ssid, caps); }
+                        Click = () =>
+                        {
+                            if (known && joined) Ui.Menu(a, ssid, ("forget this network", () => Do("wifi-forget", id!, $"{ssid} is forgotten.")));
+                            else if (known) Ui.Menu(a, ssid, ("join", () => Do("wifi-connect", id!, $"Joining {ssid}…")), ("forget this network", () => Do("wifi-forget", id!, $"{ssid} is forgotten.")));
+                            else if (!joined) Join(ssid, caps);
+                        }
                     });
                 }
                 if (nets.Count == 0)
                 {
                     var location = true;
-                    try { if (Build.VERSION.SdkInt >= BuildVersionCodes.P) location = ((Android.Locations.LocationManager)a.GetSystemService(Context.LocationService)!).IsLocationEnabled; } catch { }
+                    try { if (!system && Build.VERSION.SdkInt >= BuildVersionCodes.P) location = ((Android.Locations.LocationManager)a.GetSystemService(Context.LocationService)!).IsLocationEnabled; } catch { }
                     rows.Add(Row.Note(location ? "No networks found yet. Tap “look again” in a moment."
                         : "Android only lists Wi-Fi networks while Location is switched on. Switch it on in Android's settings, then look again."));
                 }
+                var away = saved.Where(s => nets.All(n => n.Ssid != s.Key)).OrderBy(s => s.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
+                if (away.Count > 0)
+                {
+                    rows.Add(Row.Caption("SAVED, NOT IN REACH NOW"));
+                    foreach (var (ssid, id) in away)
+                        rows.Add(new Row { Title = ssid, Sub = "joined by itself when it is near", Click = () => Ui.Menu(a, ssid, ("forget this network", () => Do("wifi-forget", id, $"{ssid} is forgotten."))) });
+                }
             }
-            rows.Add(new Row { Title = "Android's Wi-Fi page…", Sub = "saved networks, forgetting one, and the rest", Dim = true, Click = () => Open(a, Android.Provider.Settings.ActionWifiSettings) });
+            rows.Add(new Row
+            {
+                Title = "Android's Wi-Fi page…", Sub = system ? "networks that sign in with a user name, and the rest" : "saved networks, forgetting one, and the rest", Dim = true,
+                Click = () => Open(a, Android.Provider.Settings.ActionWifiSettings)
+            });
             return rows;
         });
     }
@@ -142,8 +210,17 @@ public static class Connections
 
     public static Page BluetoothPage(MainActivity a)
     {
-        var page = new Page(a, "bluetooth");
+        var page = new Page(a, "bluetooth") { FollowsPhone = true };
         var adapter = ((BluetoothManager?)a.GetSystemService(Context.BluetoothService))?.Adapter;
+        // a system Phoenix: the switch is its own to flip, and so are connecting to a device and forgetting one
+        bool flips = Phone.Can(a, "bluetooth"), system = Phone.Can(a, "bt-connect");
+
+        void Do(string what, string value)
+        {
+            var why = Phone.Set(a, what, value);
+            if (why != "") Ui.Toast(a, why);
+            foreach (var ms in new[] { 700, 2500, 6000 }) HalcyonApp.Main.PostDelayed(() => { if (page.IsAttachedToWindow) page.Reload(); }, ms);
+        }
         var nearby = new List<BluetoothDevice>();
         var looking = false;
 
@@ -169,6 +246,8 @@ public static class Connections
         filter.AddAction(BluetoothAdapter.ActionDiscoveryFinished);
         filter.AddAction(BluetoothDevice.ActionBondStateChanged);
         filter.AddAction(BluetoothAdapter.ActionStateChanged);
+        filter.AddAction(BluetoothDevice.ActionAclConnected);
+        filter.AddAction(BluetoothDevice.ActionAclDisconnected);
         a.RegisterReceiver(heard, filter);
         page.Closed = () =>
         {
@@ -201,9 +280,16 @@ public static class Connections
             rows.Add(new Row
             {
                 Title = "bluetooth", Trail = on ? "on" : "off",
-                Sub = on ? "Android keeps the switch for itself: tap to open it" : "tap to switch it on (Android asks to confirm)",
+                Sub = flips ? "" : on ? "Android keeps the switch for itself: tap to open it" : "tap to switch it on (Android asks to confirm)",
                 Click = () =>
                 {
+                    if (flips)
+                    {
+                        // Android asks once whether Phoenix may use Bluetooth at all, as it asks any app
+                        if (!allowed) a.RequestPermissions(BluetoothPermissions, MainActivity.ReqConnections);
+                        else Do("bluetooth", on ? "0" : "1");
+                        return;
+                    }
                     if (on) { Open(a, Android.Provider.Settings.ActionBluetoothSettings); return; }
                     if (!allowed) { a.RequestPermissions(BluetoothPermissions, MainActivity.ReqConnections); return; }
                     try { a.StartActivityForResult(new Intent(BluetoothAdapter.ActionRequestEnable), MainActivity.ReqConnections); }
@@ -228,11 +314,19 @@ public static class Connections
             foreach (var d in paired.OrderBy(Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var name = Name(d);
-                var connected = name == playing;
+                var address = d.Address ?? "";
+                var connected = system && address != "" ? Phone.Get(a, "bt-connected", address) == "1" : name == playing;
                 rows.Add(new Row
                 {
                     Title = name, Trail = connected ? "connected" : "", IsCurrent = () => connected,
-                    Click = () => Ui.Menu(a, name, ("Android's page for it (connect, rename, forget)…", () => Open(a, Android.Provider.Settings.ActionBluetoothSettings)))
+                    Click = () =>
+                    {
+                        if (!system || address == "") { Ui.Menu(a, name, ("Android's page for it (connect, rename, forget)…", () => Open(a, Android.Provider.Settings.ActionBluetoothSettings))); return; }
+                        Ui.Menu(a, name,
+                            (connected ? "disconnect" : "connect", () => Do(connected ? "bt-disconnect" : "bt-connect", address)),
+                            ("forget it", () => Ui.Confirm(a, $"Forget {name}?\n\nIt has to be paired again before it can be used with this phone.", "Forget", () => Do("bt-forget", address))),
+                            ("Android's page for it (rename, what it is used for)…", () => Open(a, Android.Provider.Settings.ActionBluetoothSettings)));
+                    }
                 });
             }
             if (paired.Count == 0) rows.Add(Row.Note("Nothing is paired yet. Put the speaker or headphones in pairing mode, then tap “look for devices”."));

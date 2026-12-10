@@ -16,5 +16,20 @@
     <permission name="android.permission.STATUS_BAR_SERVICE" />
     <permission name="android.permission.INTERNAL_SYSTEM_WINDOW" />
     <permission name="android.permission.INJECT_EVENTS" />
+    <!-- the phone's own settings on Phoenix's pages: the same list as in the app's AndroidManifest.xml, where each
+         is explained. All of them are here, the ones that need no entry too, so that the two lists can be compared
+         line for line: a privileged permission the app asks for and this file leaves out stops the image starting. -->
+    <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+    <permission name="android.permission.NETWORK_SETTINGS" />
+    <permission name="android.permission.MODIFY_PHONE_STATE" />
+    <permission name="android.permission.MODIFY_DAY_NIGHT_MODE" />
+    <permission name="android.permission.DEVICE_POWER" />
+    <permission name="android.permission.FORCE_STOP_PACKAGES" />
+    <permission name="android.permission.MANAGE_NOTIFICATIONS" />
+    <permission name="android.permission.MANAGE_NOTIFICATION_LISTENERS" />
+    <permission name="android.permission.SET_TIME" />
+    <permission name="android.permission.SET_TIME_ZONE" />
+    <permission name="android.permission.BLUETOOTH_PRIVILEGED" />
+    <permission name="android.permission.CHANGE_OVERLAY_PACKAGES" />
   </privapp-permissions>
 </permissions>

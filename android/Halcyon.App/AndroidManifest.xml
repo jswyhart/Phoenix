@@ -94,6 +94,35 @@
   <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" />
   <uses-permission android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
   <uses-permission android:name="android.permission.INJECT_EVENTS" />
+  <!-- ... and the phone's own settings, on Phoenix's pages rather than Android's (Phone.cs, Java/Sys.java). Like the
+       ones above, Android gives these to the system's own apps only; an ordinary Phoenix isn't given them, and its
+       pages open Android's for whatever it may not change itself. What each is for:
+       WRITE_SECURE_SETTINGS    location, night light, the clock set by the network, and the other switches Android keeps there
+       NETWORK_SETTINGS         the Wi-Fi switch, joining and forgetting a network, airplane mode
+       MODIFY_PHONE_STATE       mobile data
+       MODIFY_DAY_NIGHT_MODE    Android's own pages dark or light
+       DEVICE_POWER             battery saver
+       FORCE_STOP_PACKAGES      stopping an app
+       MANAGE_NOTIFICATIONS     do not disturb without a trip to Android's page for allowing it
+       MANAGE_NOTIFICATION_LISTENERS  the phone's notifications in Phoenix's pull-down, switched on from Phoenix
+       SET_TIME, SET_TIME_ZONE  the date, the time and the time zone
+       BLUETOOTH_PRIVILEGED     connecting and disconnecting a paired device
+       CHANGE_OVERLAY_PACKAGES  navigation by buttons or by gestures (Android keeps the two as overlays)
+       Every one of them is also in image/privapp-permissions-phoenix.xml: an image that insists on that list
+       (ro.control_privapp_permissions=enforce, as Google's are) will not start with a system app that asks for a
+       privileged permission the list leaves out. Add to both, never to one. -->
+  <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+  <uses-permission android:name="android.permission.NETWORK_SETTINGS" />
+  <uses-permission android:name="android.permission.MODIFY_PHONE_STATE" />
+  <uses-permission android:name="android.permission.MODIFY_DAY_NIGHT_MODE" />
+  <uses-permission android:name="android.permission.DEVICE_POWER" />
+  <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES" />
+  <uses-permission android:name="android.permission.MANAGE_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.MANAGE_NOTIFICATION_LISTENERS" />
+  <uses-permission android:name="android.permission.SET_TIME" />
+  <uses-permission android:name="android.permission.SET_TIME_ZONE" />
+  <uses-permission android:name="android.permission.BLUETOOTH_PRIVILEGED" />
+  <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" />
   <!-- As the home screen, an app can be removed from the apps list (Android asks before it does) -->
   <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
   <!-- As the home screen, Phoenix lists the phone's other apps (under "device") so they can still be opened. -->

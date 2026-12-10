@@ -70,7 +70,7 @@ public class ShadeView : LinearLayout
             return s;
         }
 
-        // quick switches, as words: bright while on. Only the ones Android lets an app flip.
+        // quick switches, as words: bright while on. The ones Android lets this Phoenix flip.
         var switches = new FlowLayout(a);
         switches.SetPadding(Th.Dp(10), 0, Th.Dp(10), Th.Dp(4));
         void Switch(string name, Func<bool>? on, Action tap)
@@ -88,6 +88,9 @@ public class ShadeView : LinearLayout
         Switch("rotate", () => Quick.Rotates(a), () => Quick.ToggleRotate(a));
         Switch("do not disturb", () => Quick.Quiet(a), () => Quick.ToggleQuiet(a));
         Switch("vibrate", () => Quick.Vibrates(a), () => Quick.ToggleVibrate(a));
+        // the ones Android keeps for the system's own apps: there in a system image built around Phoenix
+        if (Phone.Can(a, "airplane")) Switch("airplane mode", () => Phone.On(a, "airplane"), () => Phone.Toggle(a, "airplane"));
+        if (Phone.Can(a, "location")) Switch("location", () => Phone.On(a, "location"), () => Phone.Toggle(a, "location"));
         Switch("dark", () => Th.Dark, () =>
         {
             var s = Halcyon.Core.App.Settings;
@@ -154,6 +157,14 @@ public class ShadeView : LinearLayout
         AddView(notesHead, Ui.Fill());
         _notesAsk = Ui.Link(a, "show the phone's notifications here…", () =>
         {
+            // a system Phoenix switches it on itself (it is switched off again under settings → Notifications);
+            // any other is allowed on Android's "notification access" page
+            if (Phone.Can(a, "listener"))
+            {
+                var why = Phone.Set(a, "listener", "1");
+                if (why == "") { HalcyonApp.Main.PostDelayed(() => Update(), 500); return; }
+                Halcyon.Services.AppLog.Warn("switching the phone's notifications on from Phoenix failed: " + why);
+            }
             try { a.StartActivity(new Intent(Android.Provider.Settings.ActionNotificationListenerSettings)); }
             catch (Exception ex) { Ui.Toast(a, ex.Message); }
         }, true);

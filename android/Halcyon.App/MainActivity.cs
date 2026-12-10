@@ -380,6 +380,8 @@ public class MainActivity : Activity
         App.Downloads.Changed -= OnDownloadsChanged;
         App.Downloads.Progressed -= OnDownloadProgress;
         Live.Remove(this);
+        // pages that were listening to something (Wi-Fi, Bluetooth) stop, as they do when they are gone back from
+        foreach (var page in _stack) { try { page.Closed?.Invoke(); } catch { } }
         if (_screenOff != null) { try { UnregisterReceiver(_screenOff); } catch { } _screenOff = null; }
         if (Live.Count == 0) HalcyonApp.Engine.SetSurface(null);
         if (_back != null && Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu) { OnBackInvokedDispatcher.UnregisterOnBackInvokedCallback(_back); _back = null; }
@@ -433,6 +435,7 @@ public class MainActivity : Activity
         _ = SyncScreen.AutoSync(this);   // the phone keeps itself up to date with the PC
         _remoteIcon.Visibility = App.Sync.IsPaired ? ViewStates.Visible : ViewStates.Gone;
         _remote.Resume();
+        if (_stack.Count > 0 && _stack[^1].FollowsPhone) _stack[^1].Reload();   // back from one of Android's pages: how things are now
     }
 
     protected override void OnPause()

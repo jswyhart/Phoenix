@@ -298,6 +298,11 @@ public class Page : LinearLayout
     public Func<string>? Subtitle;
     public Func<string>? TitleSource;
     public Action? Closed;
+    /// <summary>
+    /// A page of the phone's own settings: what it shows can change behind its back (one of Android's pages it sent
+    /// the user to, the pull-down, another app), so it is read again whenever Phoenix is come back to.
+    /// </summary>
+    public bool FollowsPhone;
 
     public Page(MainActivity a, string? title = null) : base(a)
     {
