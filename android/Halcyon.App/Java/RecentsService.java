@@ -66,6 +66,32 @@ public class RecentsService extends Service {
         open.setClassName(getPackageName(), "com.halcyon.player.MainActivity");
         open.putExtra("recents", true);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(open);
+        startActivity(open, fromTheLeft());
+    }
+
+    /**
+     * The page slides in from the left, over the app being left. Between two apps Android only uses an animation of
+     * the app's own when it is asked for as a "task" animation, which it keeps for the system's app switcher; if
+     * that isn't to be had, the ordinary kind is asked for, and Android may then use its own.
+     */
+    private android.os.Bundle fromTheLeft() {
+        try {
+            int in = getResources().getIdentifier("recents_in", "anim", getPackageName());
+            int hold = getResources().getIdentifier("recents_hold", "anim", getPackageName());
+            if (in == 0 || hold == 0) return null;
+            try {
+                for (java.lang.reflect.Method m : android.app.ActivityOptions.class.getMethods()) {
+                    if (!m.getName().equals("makeCustomTaskAnimation")) continue;
+                    Object[] args = new Object[m.getParameterCount()];
+                    args[0] = this; args[1] = in; args[2] = hold;   // the rest: no handler, no listeners
+                    return ((android.app.ActivityOptions) m.invoke(null, args)).toBundle();
+                }
+            } catch (Throwable t) {
+                android.util.Log.w("Phoenix", "recents: no task animation: " + t);
+            }
+            return android.app.ActivityOptions.makeCustomAnimation(this, in, hold).toBundle();
+        } catch (Throwable t) {
+            return null;
+        }
     }
 }

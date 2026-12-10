@@ -89,7 +89,10 @@ public static class Recents
     public static bool Switch(int id) => Call("open", id);
     public static bool Close(int id) => Call("close", id);
 
-    /// <summary>The page: a grid of the open apps as they were left. A tap switches to one; holding one down closes it.</summary>
+    /// <summary>
+    /// The page: a grid of the open apps as they were left. A tap switches to one; swiping one away sideways closes
+    /// it, as does holding it down; "close all" is at the top.
+    /// </summary>
     public static Page Page(MainActivity a)
     {
         var apps = new List<OpenApp>();
@@ -101,8 +104,17 @@ public static class Recents
             Click = () => { if (Switch(app.Id)) a.LeaveRecents(); else Ui.Toast(a, "That app is no longer open."); },
             Long = () => Ui.Menu(a, app.Label,
                 ("switch to it", () => { if (Switch(app.Id)) a.LeaveRecents(); }),
-                ("close it", () => { Close(app.Id); Load(); }))
+                ("close it", () => Shut(app))),
+            Swipe = () => Shut(app)
         }).ToList(), GridDp: 150, Ratio: 2.0f, Empty: loaded ? "No other apps are open." : "Looking at what is open…");
+        // closed: gone from the page at once, and Android asked again in case it had more to say
+        void Shut(OpenApp app)
+        {
+            Close(app.Id);
+            apps = apps.Where(other => other.Id != app.Id).ToList();
+            page.Reload();
+            Load();
+        }
         void Load() => Task.Run(() =>
         {
             var found = List(a);

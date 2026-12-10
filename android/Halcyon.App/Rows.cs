@@ -14,6 +14,7 @@ public class Row
     public string Title = "", Sub = "", Trail = "", Lead = "", Art = "";
     public int ArtShape;              // 0 no picture, 1 square, 2 poster (2:3), 3 wide (16:9)
     public Action? Click, Long;
+    public Action? Swipe;             // a tile that can be swiped away sideways (an open app, to close it)
     public Track? Rate;               // shows the like/dislike heart for this song
     public Func<bool>? IsCurrent;     // drawn in the accent colour while true
     public Func<bool>? Dot;           // a home-menu word with a small accent dot after it while true (an app with a notification waiting)
@@ -59,11 +60,74 @@ public class TileView : LinearLayout
         Background = Ui.Ripple();
         Click += (_, _) => _row?.Click?.Invoke();
         LongClick += (_, e) => { e.Handled = _row?.Long != null; _row?.Long?.Invoke(); };
+        _slop = ViewConfiguration.Get(c)!.ScaledTouchSlop;
+    }
+
+    // Swiping a tile away (Row.Swipe): the tile follows the finger sideways, and past a third of its width, or
+    // flicked, it goes; otherwise it springs back. Up-and-down movement is left to the grid, which scrolls.
+    readonly int _slop;
+    float _downX, _downY, _lastX;
+    long _lastAt;
+    float _speed;
+    bool _dragging;
+
+    public override bool DispatchTouchEvent(MotionEvent? e)
+    {
+        if (e == null || _row?.Swipe == null) return base.DispatchTouchEvent(e);
+        switch (e.ActionMasked)
+        {
+            case MotionEventActions.Down:
+                _downX = _lastX = e.RawX; _downY = e.RawY; _lastAt = e.EventTime; _speed = 0; _dragging = false;
+                break;
+            case MotionEventActions.Move:
+                float dx = e.RawX - _downX, dy = e.RawY - _downY;
+                if (!_dragging && Math.Abs(dx) > _slop && Math.Abs(dx) > Math.Abs(dy) * 1.5f)
+                {
+                    _dragging = true;
+                    Parent?.RequestDisallowInterceptTouchEvent(true);
+                    // the press that began is called off: no tap, no long press
+                    var cancel = MotionEvent.Obtain(e)!;
+                    cancel.Action = MotionEventActions.Cancel;
+                    base.DispatchTouchEvent(cancel);
+                    cancel.Recycle();
+                }
+                if (_dragging)
+                {
+                    if (e.EventTime > _lastAt) _speed = (e.RawX - _lastX) / (e.EventTime - _lastAt);   // px per ms
+                    _lastX = e.RawX; _lastAt = e.EventTime;
+                    TranslationX = dx;
+                    Alpha = Math.Max(0.15f, 1 - Math.Abs(dx) / Math.Max(1, Width));
+                    return true;
+                }
+                break;
+            case MotionEventActions.Up:
+            case MotionEventActions.Cancel:
+                if (_dragging)
+                {
+                    _dragging = false;
+                    Parent?.RequestDisallowInterceptTouchEvent(false);
+                    var moved = TranslationX;
+                    var away = e.ActionMasked == MotionEventActions.Up && (Math.Abs(moved) > Width / 3f || (Math.Abs(_speed) > 0.9f && Math.Sign(_speed) == Math.Sign(moved)));
+                    if (away)
+                    {
+                        var swiped = _row;
+                        Animate()!.TranslationX(Math.Sign(moved) * Width * 1.2f).Alpha(0).SetDuration(140).WithEndAction(new Java.Lang.Runnable(() => swiped?.Swipe?.Invoke())).Start();
+                    }
+                    else Animate()!.TranslationX(0).Alpha(1).SetDuration(160).Start();
+                    return true;
+                }
+                break;
+        }
+        return base.DispatchTouchEvent(e);
     }
 
     public void Bind(Row r, float ratio, int widthPx)
     {
         _row = r;
+        // a tile used again for another row starts where a tile belongs, whatever was done to the last one
+        Animate()?.Cancel();
+        TranslationX = 0;
+        Alpha = 1;
         _art.Ratio = ratio;
         _title.Text = r.Title;
         _sub.Text = r.Sub;
