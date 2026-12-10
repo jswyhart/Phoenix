@@ -384,6 +384,7 @@ public class MainActivity : Activity
         if (Live.Count == 0) HalcyonApp.Engine.SetSurface(null);
         if (_back != null && Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu) { OnBackInvokedDispatcher.UnregisterOnBackInvokedCallback(_back); _back = null; }
         base.OnDestroy();
+        HalcyonApp.TidyUpSoon();   // this window's views are let go of now, not whenever memory next runs short
     }
 
     protected override void OnNewIntent(Intent? intent)

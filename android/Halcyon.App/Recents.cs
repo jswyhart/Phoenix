@@ -72,6 +72,20 @@ public static class Recents
         catch { }
     }
 
+    /// <summary>
+    /// Which way round Phoenix's navigation bar has its buttons: back on the left, as Android has them, or (as Phoenix
+    /// has them unless told otherwise) the open apps on the left and back on the right. See HomeScreen.BackOnLeft.
+    /// </summary>
+    public static void Order(bool backOnLeft)
+    {
+        try
+        {
+            var cls = JNIEnv.FindClass("com/halcyon/player/RecentsService");
+            JNIEnv.CallStaticVoidMethod(cls, JNIEnv.GetStaticMethodID(cls, "order", "(Z)V"), new JValue(backOnLeft));
+        }
+        catch { }
+    }
+
     public static bool Switch(int id) => Call("open", id);
     public static bool Close(int id) => Call("close", id);
 

@@ -21,10 +21,11 @@ import android.view.WindowManager;
 import java.lang.reflect.Array;
 
 /**
- * Phoenix's own navigation bar: back, home and the open apps, along the bottom of the screen in every app. With
- * Android set to gesture navigation it is a thin handle instead: swipe up from it for home, swipe up and hold for
- * the open apps, swipe along it for the app used before. (Swiping in from the screen's sides for Back is Android's
- * own interface's doing, in either case.)
+ * Phoenix's own navigation bar: the open apps, home and back, along the bottom of the screen in every app (or the
+ * other way round, back first as Android has them: see {@link #backOnLeft}). With Android set to gesture navigation
+ * it is a thin handle instead: swipe up from it for home, swipe up and hold for the open apps, swipe along it for
+ * the app used before. (Swiping in from the screen's sides for Back is Android's own interface's doing, in either
+ * case.)
  *
  * Since Android 15 the three buttons are no longer drawn by Android's own interface but by the system's launcher
  * (Launcher3's "taskbar"), so a system image whose launcher and app switcher is Phoenix has no buttons at all unless
@@ -36,6 +37,13 @@ import java.lang.reflect.Array;
 final class NavBar extends View {
     /** Phoenix's colours, kept up to date from the app's theme (see Recents.cs); dark until it says otherwise. */
     static volatile int background = 0xFF141414, foreground = 0xFFF2F2F2;
+    /**
+     * The order of the three buttons. As Phoenix has them the open apps are on the left and back is on the right;
+     * this turns them round to Android's own order, back on the left. Chosen in Phoenix's home screen settings and
+     * read from where they keep it (see {@link #storedOrder}) each time the bar is put up.
+     */
+    static volatile boolean backOnLeft;
+    static final int BACK = 0, HOME = 1, OPEN_APPS = 2;
     private static NavBar showing;
 
     private final RecentsService service;
@@ -66,6 +74,21 @@ final class NavBar extends View {
         }
     }
 
+    /**
+     * Which way round the buttons go, as chosen in Phoenix's settings (HomeScreen.cs keeps it). It is kept in the
+     * small store Android leaves open before the phone is first unlocked, which is when the bar is first put up.
+     */
+    static boolean storedOrder(Context c) {
+        try {
+            return c.createDeviceProtectedStorageContext().getSharedPreferences("boot", Context.MODE_PRIVATE).getBoolean("navBackLeft", false);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** The button a third of the bar stands for, counted from the left. */
+    private static int button(int place) { return backOnLeft ? place : 2 - place; }
+
     /** The navigation setting may have changed: if so the bar is taken down and put up as the other kind. */
     static void refresh(RecentsService service) {
         NavBar bar = showing;
@@ -79,6 +102,7 @@ final class NavBar extends View {
         if (showing != null) return;
         try {
             boolean gestures = gestures(service);
+            backOnLeft = storedOrder(service);
             final NavBar bar = new NavBar(service, gestures);
             int h = height(service, gestures);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -121,6 +145,13 @@ final class NavBar extends View {
         foreground = fg;
         final NavBar bar = showing;
         if (bar != null) bar.post(new Runnable() { public void run() { bar.invalidate(); } });
+    }
+
+    /** The order of the buttons was changed in Phoenix's settings: the bar is drawn again that way round. */
+    static void reorder(boolean left) {
+        backOnLeft = left;
+        final NavBar bar = showing;
+        if (bar != null) bar.post(new Runnable() { public void run() { bar.pressed = -1; bar.invalidate(); } });
     }
 
     /** Tells Android how much of the screen's bottom the bar takes, so apps lay themselves out above it. */
@@ -203,12 +234,13 @@ final class NavBar extends View {
                 fill.setColor((foreground & 0x00FFFFFF) | 0x26000000);
                 c.drawCircle(cx, cy, h * 0.42f, fill);
             }
-            if (i == 0) {            // back: an arrowhead
+            int what = button(i);
+            if (what == BACK) {            // back: an arrowhead (pointing left wherever it stands)
                 c.drawLine(cx + s * 0.55f, cy - s, cx - s * 0.55f, cy, line);
                 c.drawLine(cx - s * 0.55f, cy, cx + s * 0.55f, cy + s, line);
-            } else if (i == 1) {     // home: a ring
+            } else if (what == HOME) {     // home: a ring
                 c.drawCircle(cx, cy, s, line);
-            } else {                 // open apps: two sheets, one behind the other
+            } else {                       // open apps: two sheets, one behind the other
                 RectF front = new RectF(cx - s * 0.95f, cy - s * 0.65f, cx + s * 0.55f, cy + s * 0.95f);
                 c.drawRect(front, line);
                 c.drawLine(cx - s * 0.45f, cy - s * 0.95f, cx + s * 0.95f, cy - s * 0.95f, line);
@@ -295,8 +327,9 @@ final class NavBar extends View {
 
     private void act(int which) {
         try {
-            if (which == 0) key(KeyEvent.KEYCODE_BACK);
-            else if (which == 1) key(KeyEvent.KEYCODE_HOME);
+            int what = button(which);
+            if (what == BACK) key(KeyEvent.KEYCODE_BACK);
+            else if (what == HOME) key(KeyEvent.KEYCODE_HOME);
             else service.show();
         } catch (Throwable t) {
             android.util.Log.e("Phoenix", "navigation bar button: " + t);

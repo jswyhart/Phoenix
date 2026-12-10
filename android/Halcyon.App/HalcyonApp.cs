@@ -189,8 +189,9 @@ public class HalcyonApp : Application
         });
         if (!OpenCollection()) return;
         Step("the AI model's library", UseOnnxRuntime);
-        // a theme never chosen by hand follows the phone (it used to start out light)
-        Step("the theme", () => { if (!App.Settings.ThemePicked && App.Settings.Theme == "light") { App.Settings.Theme = "system"; App.Settings.Save(); } });
+        // a theme never chosen by hand is dark (it used to start out light, and later to follow the phone, which is
+        // still there to be chosen: settings → display → theme)
+        Step("the theme", () => { if (!App.Settings.ThemePicked && App.Settings.Theme != "dark") { App.Settings.Theme = "dark"; App.Settings.Save(); } });
         Step("downloads", () => DownloadScreens.Start(this));   // music being downloaded from a server carries on, when the phone is on Wi-Fi
         Step("picking up where you left off", () =>
         {
@@ -233,6 +234,31 @@ public class HalcyonApp : Application
         try { App.Settings.Save(); } catch { }
     }
 
+    static int _tidying;
+
+    /// <summary>
+    /// A window of Phoenix has closed (the theme or size was changed, the page of open apps was put away for good). Its
+    /// views are Android's objects, each held by .NET until .NET next tidies its own memory, and it does that only
+    /// when its own memory fills, which a home screen left running for days seldom does: every closed window stayed
+    /// in memory, pictures and all. So both are asked to tidy up, a moment after the window has gone, off the main thread.
+    /// </summary>
+    public static void TidyUpSoon()
+    {
+        if (Interlocked.Exchange(ref _tidying, 1) == 1) return;
+        Main.PostDelayed(() => Task.Run(() =>
+        {
+            try
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                Java.Lang.Runtime.GetRuntime()?.Gc();
+            }
+            catch { }
+            finally { Interlocked.Exchange(ref _tidying, 0); }
+        }), 2500);
+    }
+
     static long _keptAt;
     static void KeepQueue()
     {
@@ -245,7 +271,7 @@ public class HalcyonApp : Application
     static Settings DefaultSettings()
     {
         static string Dir(string type) => Android.OS.Environment.GetExternalStoragePublicDirectory(type)!.AbsolutePath;
-        var s = new Settings { Theme = "system" };   // light or dark as the phone is set, until chosen otherwise
+        var s = new Settings { Theme = "dark" };   // dark, until chosen otherwise
         s.MusicFolders.Add(Dir(Android.OS.Environment.DirectoryMusic!));
         s.VideoFolders.Add(Dir(Android.OS.Environment.DirectoryMovies!));
         s.PictureFolders.Add(Dir(Android.OS.Environment.DirectoryPictures!));

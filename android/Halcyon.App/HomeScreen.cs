@@ -171,6 +171,14 @@ public static class HomeScreen
                 Title = "this phone's settings…", Sub = "brightness, when the screen turns off, the lock screen, volumes, storage",
                 Click = () => a.Push(PhonePage(a))
             });
+        // only where Phoenix draws the navigation bar: a system image with Phoenix as its app switcher
+        if (On && Recents.Works)
+            rows.Add(new Row
+            {
+                Title = "navigation buttons", Trail = BackOnLeft(a) ? "back on the left" : "back on the right",
+                Sub = BackOnLeft(a) ? "back, home, open apps: Android's usual order" : "open apps, home, back",
+                Click = () => { SetBackOnLeft(a, !BackOnLeft(a)); page.Reload(); }
+            });
         if (On)
             rows.Add(new Row
             {
@@ -240,6 +248,23 @@ public static class HomeScreen
     /// <summary>Phoenix's own lock screen goes up when the screen turns off.</summary>
     public static bool LockOn(Context c) => Prefs(c).GetBoolean("lock", true);
     public static void SetLock(Context c, bool on) => Prefs(c).Edit()!.PutBoolean("lock", on)!.Apply();
+
+    /// <summary>
+    /// Phoenix's own navigation bar (Java/NavBar.java) has the open apps on the left and back on the right. This turns
+    /// it round to Android's usual order, back on the left. It is kept in the small store Android leaves open before
+    /// the phone is first unlocked (the one BootActivity's colours are in), since the bar is put up as the phone starts.
+    /// </summary>
+    static ISharedPreferences NavPrefs(Context c) => c.CreateDeviceProtectedStorageContext()!.GetSharedPreferences("boot", FileCreationMode.Private)!;
+    public static bool BackOnLeft(Context c)
+    {
+        try { return NavPrefs(c).GetBoolean("navBackLeft", false); } catch { return false; }
+    }
+    public static void SetBackOnLeft(Context c, bool on)
+    {
+        try { NavPrefs(c).Edit()!.PutBoolean("navBackLeft", on)!.Apply(); }
+        catch (Exception ex) { Ui.Toast(c, ex.Message); return; }
+        Recents.Order(on);
+    }
 
     static void Start(Context c, Intent i)
     {
