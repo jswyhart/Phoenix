@@ -168,8 +168,8 @@ public static class HomeScreen
         if (On)
             rows.Add(new Row
             {
-                Title = "this phone's settings…", Sub = "brightness, when the screen turns off, the lock screen, volumes, storage",
-                Click = () => a.Push(PhonePage(a))
+                Title = "this phone's settings…", Sub = "network, screen, sounds, notifications, apps, battery, the clock: the same pages as under “this phone”",
+                Click = () => a.Push(Phone.Hub(a))
             });
         // only where Phoenix draws the navigation bar: a system image with Phoenix as its app switcher
         if (On && Recents.Works)
@@ -275,7 +275,7 @@ public static class HomeScreen
     static LauncherApps? Launcher(Context c) => c.GetSystemService(Context.LauncherAppsService) as LauncherApps;
 
     /// <summary>Opens another app, and remembers it as the most recent one.</summary>
-    static void Launch(Context c, PhoneApp app)
+    public static void Launch(Context c, PhoneApp app)
     {
         SetNames(c, "recent", Names(c, "recent").Where(x => x != app.Id).Prepend(app.Id).Take(6));
         try
@@ -287,7 +287,7 @@ public static class HomeScreen
         Start(c, new Intent(Intent.ActionMain).AddCategory(Intent.CategoryLauncher).SetComponent(app.Component).AddFlags(ActivityFlags.ResetTaskIfNeeded));
     }
 
-    static void AppInfo(Context c, PhoneApp app)
+    public static void AppInfo(Context c, PhoneApp app)
     {
         try { if (Launcher(c) is { } launcher) { launcher.StartAppDetailsActivity(app.Component, app.User, null, null); return; } }
         catch { }
@@ -295,7 +295,7 @@ public static class HomeScreen
     }
 
     /// <summary>Android's own question whether to remove an app (not offered for the apps the phone came with).</summary>
-    static void Uninstall(Context c, PhoneApp app)
+    public static void Uninstall(Context c, PhoneApp app)
     {
         var ask = new Intent(Intent.ActionDelete, Android.Net.Uri.Parse("package:" + app.Component.PackageName));
         if (!app.Mine) ask.PutExtra(Intent.ExtraUser, app.User);
@@ -500,7 +500,7 @@ public static class HomeScreen
         return rows;
     }
 
-    // ---------- the phone's own settings, the ones an app is allowed to show and change ----------
+    // ---------- how the phone is, for the pull-down and the settings pages (Phone.cs) ----------
 
     public static string Battery(Context c)
     {
@@ -542,105 +542,6 @@ public static class HomeScreen
         catch { return ""; }
     }
 
-    static string Span(int ms) => ms < 60000 ? $"{ms / 1000} seconds" : ms == 60000 ? "1 minute" : $"{ms / 60000} minutes";
-
-    static string Bytes(long b) => b >= 1L << 30 ? $"{b / (double)(1L << 30):0.#} GB" : $"{b / (double)(1L << 20):0} MB";
-
-    /// <summary>
-    /// "Phone" in settings: brightness, when the screen turns off, the volumes, storage and what the phone is, in
-    /// Phoenix's own pages, with Wi-Fi and Bluetooth on pages of their own. Everything else belongs to Android's settings, which open from here.
-    /// </summary>
-    public static Page PhonePage(MainActivity a)
-    {
-        var page = new Page(a, "phone");
-        var resolver = a.ContentResolver;
-        int Get(string name, int otherwise) { try { return Android.Provider.Settings.System.GetInt(resolver, name, otherwise); } catch { return otherwise; } }
-        void Put(string name, int value) { try { Android.Provider.Settings.System.PutInt(resolver, name, value); } catch (Exception ex) { Ui.Toast(a, ex.Message); } page.Reload(); }
-
-        return page.List(() =>
-        {
-            var rows = new List<Row>();
-            var can = Android.Provider.Settings.System.CanWrite(a);
-
-            rows.Add(Row.Caption("SCREEN"));
-            if (!can)
-                rows.Add(new Row
-                {
-                    Title = "allow Phoenix to change these…", Sub = "Android asks once, on a page of its own",
-                    Click = () => Start(a, new Intent(Android.Provider.Settings.ActionManageWriteSettings, Android.Net.Uri.Parse("package:" + a.PackageName)))
-                });
-            var auto = Get(Android.Provider.Settings.System.ScreenBrightnessMode, 0) == 1;
-            var level = Get(Android.Provider.Settings.System.ScreenBrightness, 128);
-            rows.Add(new Row
-            {
-                Title = "brightness", Trail = auto ? "automatic" : $"{Math.Clamp((int)Math.Round(level * 100 / 255.0), 1, 100)}%", Dim = !can,
-                Click = () =>
-                {
-                    if (!can) return;
-                    var items = new List<(string, Action)> { ("automatic", () => Put(Android.Provider.Settings.System.ScreenBrightnessMode, 1)) };
-                    foreach (var pct in new[] { 5, 15, 30, 50, 75, 100 })
-                        items.Add(($"{pct}%", () => { Put(Android.Provider.Settings.System.ScreenBrightnessMode, 0); Put(Android.Provider.Settings.System.ScreenBrightness, Math.Max(3, pct * 255 / 100)); }));
-                    Ui.Menu(a, "Brightness", items.ToArray());
-                }
-            });
-            var timeout = Get(Android.Provider.Settings.System.ScreenOffTimeout, 30000);
-            rows.Add(new Row
-            {
-                Title = "turn the screen off after", Trail = Span(timeout), Dim = !can,
-                Click = () =>
-                {
-                    if (!can) return;
-                    Ui.Menu(a, "Turn the screen off after", new[] { 15000, 30000, 60000, 120000, 300000, 600000, 1800000 }
-                        .Select(ms => (Span(ms), (Action)(() => Put(Android.Provider.Settings.System.ScreenOffTimeout, ms)))).ToArray());
-                }
-            });
-            rows.Add(new Row
-            {
-                Title = "Phoenix lock screen", Trail = LockOn(a) ? "on" : "off",
-                Sub = "when the screen comes on: the time, the date and what is playing; swipe up to carry on",
-                Click = () => { SetLock(a, !LockOn(a)); a.LockChanged(); page.Reload(); }
-            });
-
-            rows.Add(Row.Caption("SOUND"));
-            var audio = (Android.Media.AudioManager)a.GetSystemService(Context.AudioService)!;
-            void Volume(string name, Android.Media.Stream stream)
-            {
-                int now = 0, max = 1;
-                try { now = audio.GetStreamVolume(stream); max = Math.Max(1, audio.GetStreamMaxVolume(stream)); } catch { }
-                rows.Add(new Row
-                {
-                    Title = name, Trail = $"{now} of {max}",
-                    Click = () => Ui.Menu(a, char.ToUpperInvariant(name[0]) + name[1..], new[] { 0, 20, 40, 60, 80, 100 }.Select(pct => (pct == 0 ? "silent" : $"{pct}%", (Action)(() =>
-                    {
-                        try { audio.SetStreamVolume(stream, (int)Math.Round(max * pct / 100.0), 0); }
-                        catch (Exception ex) { Ui.Toast(a, ex.Message); }
-                        page.Reload();
-                    }))).ToArray())
-                });
-            }
-            Volume("music volume", Android.Media.Stream.Music);
-            Volume("ringtone volume", Android.Media.Stream.Ring);
-            Volume("alarm volume", Android.Media.Stream.Alarm);
-
-            rows.Add(Row.Caption("CONNECTIONS"));
-            rows.Add(new Row { Title = "wi-fi", Trail = WifiState(a), Sub = "networks nearby, and joining one", Click = () => a.Push(Connections.WifiPage(a)) });
-            rows.Add(new Row { Title = "bluetooth", Trail = BluetoothState(a), Sub = "paired devices, and pairing a new one", Click = () => a.Push(Connections.BluetoothPage(a)) });
-
-            rows.Add(Row.Caption("THIS PHONE"));
-            try
-            {
-                var fs = new StatFs(Android.OS.Environment.DataDirectory!.Path);
-                rows.Add(new Row { Title = "storage", Trail = $"{Bytes(fs.AvailableBytes)} free of {Bytes(fs.TotalBytes)}" });
-            }
-            catch { }
-            rows.Add(new Row { Title = "battery", Trail = Battery(a) });
-            rows.Add(new Row { Title = $"{Build.Manufacturer} {Build.Model}", Sub = $"Android {Build.VERSION.Release}" });
-            rows.Add(new Row { Title = "all of Android's settings…", Sub = "everything else: accounts, security, date and time, updates", Click = () => Start(a, new Intent(Android.Provider.Settings.ActionSettings)) });
-            rows.Add(Row.Note("Android's own settings pages can't be restyled by an app. Setting Android to its dark theme (and, on Android 12 and later, a pink colour palette) brings them close to Phoenix."));
-            return rows;
-        });
-    }
-
     /// <summary>
     /// One app the home screen can open. Mine: it is in the owner's own profile rather than a work profile. System: it
     /// came with the phone, so it can't be removed.
@@ -672,6 +573,9 @@ public static class HomeScreen
         }
         return _apps;
     }
+    /// <summary>Every app the home screen can open, for the phone's settings pages (Phone.cs).</summary>
+    public static List<PhoneApp> PhoneApps(Context c) => Apps(c);
+
     /// <summary>The packages of every app that can be opened from the home screen.</summary>
     public static IEnumerable<string> Packages(Context c) => Apps(c).Select(x => x.Component.PackageName!).Distinct();
 

@@ -7,7 +7,8 @@ namespace Halcyon.Droid;
 
 /// <summary>
 /// Settings: one list of categories under a few headings (your collection, sound, look, connections, about), and each
-/// category's options on a page of its own. The categories are the Windows app's, grouped for a phone.
+/// category's options on a page of its own. The categories are the Windows app's, grouped for a phone. While Phoenix
+/// is the phone's home screen the phone's own settings come first, under "this phone" (Phone.cs).
 /// </summary>
 public static class SettingsScreen
 {
@@ -16,6 +17,7 @@ public static class SettingsScreen
     /// <summary>The headings and their categories: (id, name, what it holds).</summary>
     public static readonly Dictionary<string, (string Id, string Name, string About)[]> Groups = new()
     {
+        [ThisPhone] = Phone.Sections,
         ["your collection"] = new[]
         {
             ("collection", "Folders", "where your music, videos, pictures and books are; rescan"),
@@ -47,6 +49,12 @@ public static class SettingsScreen
         }
     };
 
+    /// <summary>The heading of the phone's own settings: there only while Phoenix is the phone's home screen.</summary>
+    const string ThisPhone = "this phone";
+
+    /// <summary>The headings there are now, with their categories.</summary>
+    static IEnumerable<KeyValuePair<string, (string Id, string Name, string About)[]>> Shown => Groups.Where(g => g.Key != ThisPhone || HomeScreen.On);
+
     static CancellationTokenSource? _autoEqScan, _aiDownload, _fill;
     static string _aiStatus = "";
     static string _autoEqStatus = "measures with the phone's own decoders, one song at a time";
@@ -60,7 +68,7 @@ public static class SettingsScreen
         return page.List(() =>
         {
             var rows = new List<Row>();
-            foreach (var (heading, categories) in Groups)
+            foreach (var (heading, categories) in Shown)
             {
                 rows.Add(Row.Caption(heading.ToUpperInvariant()));
                 rows.AddRange(categories.Select(c => new Row { Title = c.Name, Sub = c.About, Click = () => a.Push(Category(a, c.Id, c.Name)) }));
@@ -79,7 +87,7 @@ public static class SettingsScreen
         var page = new Page(a, "settings found");
         page.Subtitle = () => $"“{query.Trim()}”";
         var found = new List<Row>();
-        foreach (var (id, name, _) in Groups.Values.SelectMany(g => g))
+        foreach (var (id, name, _) in Shown.SelectMany(g => g.Value))
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var r in Category(a, id, name).RowsNow())
@@ -97,6 +105,7 @@ public static class SettingsScreen
     /// <summary>One category's options.</summary>
     public static Page Category(MainActivity a, string category, string title)
     {
+        if (category.StartsWith("phone.")) return Phone.Section(a, category, title);
         var page = new Page(a, title);
         var note = "";
         if (category == "metadata") _metadataPage = page;

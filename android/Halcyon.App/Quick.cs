@@ -10,8 +10,8 @@ namespace Halcyon.Droid;
 
 /// <summary>
 /// The quick switches of Phoenix's pull-down (while it is the phone's home screen): the flashlight, turning with the
-/// phone, do not disturb, vibrate. Only the ones Android lets an app flip are here; airplane mode, mobile data,
-/// location and the hotspot belong to Android alone.
+/// phone, do not disturb, vibrate. These are the ones Android lets any app flip. Airplane mode and location belong
+/// to the system's own apps: a system image's Phoenix has those too, through Phone.cs.
 /// </summary>
 public static class Quick
 {
