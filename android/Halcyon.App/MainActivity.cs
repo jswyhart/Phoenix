@@ -561,7 +561,8 @@ public class MainActivity : Activity
     /// <summary>How many pages stay put at the bottom of the stack: the menu, and beside it on a wide screen the section's first page.</summary>
     int Base => _rail != null ? 2 : 1;
 
-    public void Push(Page page, bool animate = true)
+    /// <summary>Puts a page on top. It slides in from the right, or (the page of open apps, whose button is on that side) from the left.</summary>
+    public void Push(Page page, bool animate = true, bool fromLeft = false)
     {
         HideKeyboard();
         var under = _stack.Count > 0 && !(_rail != null && _stack.Count == 1) ? _stack[^1] : null;
@@ -574,7 +575,7 @@ public class MainActivity : Activity
         // it comes in whole from the right-hand edge, over the screen before it: a page that faded in let the menu's big
         // words show through it on the way
         page.Alpha = 1;
-        page.TranslationX = Math.Max(_content.Width, Th.Dp(200));
+        page.TranslationX = Math.Max(_content.Width, Th.Dp(200)) * (fromLeft ? -1 : 1);
         page.Animate()!.TranslationX(0).SetDuration(230).SetInterpolator(Ease)!.WithLayer()!.WithEndAction(new Java.Lang.Runnable(Cover)).Start();
     }
 
@@ -594,7 +595,8 @@ public class MainActivity : Activity
         now.Reload();
         // the page on top slides away over the one it uncovers, and is only then taken out
         top.Animate()?.Cancel();
-        top.Animate()!.TranslationX(Math.Max(_content.Width, Th.Dp(200))).SetDuration(200).SetInterpolator(new Android.Views.Animations.AccelerateInterpolator(1.3f))!.WithLayer()!.WithEndAction(new Java.Lang.Runnable(() =>
+        // (the page of open apps goes back the way it came, to the left)
+        top.Animate()!.TranslationX(Math.Max(_content.Width, Th.Dp(200)) * (top == _recents ? -1 : 1)).SetDuration(200).SetInterpolator(new Android.Views.Animations.AccelerateInterpolator(1.3f))!.WithLayer()!.WithEndAction(new Java.Lang.Runnable(() =>
         {
             _content.RemoveView(top);
             top.Closed?.Invoke();
@@ -766,15 +768,20 @@ public class MainActivity : Activity
     public void ShowRecents()
     {
         if (!Recents.Works) return;
-        if (_recents != null && _stack.Count > 0 && _stack[^1] == _recents && _inFront)
+        // (and with the window in use: while Android is still animating another screen over this one, it has not
+        // stopped yet, but it is not what the button was pressed on)
+        if (_recents != null && _stack.Count > 0 && _stack[^1] == _recents && _inFront && HasWindowFocus)
         {
             var last = Recents.List(this, 1).FirstOrDefault();
             if (last != null) { Recents.Switch(last.Id); return; }
         }
         CloseOverlays();
         if (_recents != null && _stack.Contains(_recents)) Navigate("home", false);
+        // Phoenix already in front: the page slides in from the left here. Coming from another app, Android slides the
+        // whole of Phoenix in from the left instead (Java/RecentsService.java), with the page already in place.
+        var slide = _inFront;
         _recents = Recents.Page(this);
-        Push(_recents, false);
+        Push(_recents, slide, fromLeft: true);
     }
 
     /// <summary>An open app was switched to from the page of open apps: the page is put away behind it.</summary>
