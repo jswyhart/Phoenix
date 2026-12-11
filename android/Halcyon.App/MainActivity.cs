@@ -603,6 +603,24 @@ public class MainActivity : Activity
         })).Start();
     }
 
+    /// <summary>
+    /// The lock screen went up or came down. While it is up nothing is being typed into: a keyboard that was open is
+    /// put away, the box it was typing into is let go of, and Android is told not to bring one back with the window.
+    /// </summary>
+    public void NoKeyboardWhileLocked(bool locked)
+    {
+        try
+        {
+            if (locked)
+            {
+                HideKeyboard();
+                CurrentFocus?.ClearFocus();
+            }
+            Window?.SetSoftInputMode(SoftInput.AdjustResize | (locked ? SoftInput.StateAlwaysHidden : SoftInput.StateUnspecified));
+        }
+        catch { }
+    }
+
     void HideKeyboard()
     {
         var imm = (Android.Views.InputMethods.InputMethodManager?)GetSystemService(InputMethodService);

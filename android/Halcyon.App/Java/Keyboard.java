@@ -42,10 +42,28 @@ public class Keyboard extends InputMethodService {
         return board;
     }
 
+    /** The screen went off: the keyboard is put away, so it isn't still there over the lock screen when it comes on. */
+    private final android.content.BroadcastReceiver screenOff = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, android.content.Intent intent) {
+            try { requestHideSelf(0); } catch (Throwable ignored) { }
+        }
+    };
+
+    @Override public void onCreate() {
+        super.onCreate();
+        try { registerReceiver(screenOff, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)); } catch (Throwable ignored) { }
+    }
+
+    @Override public void onDestroy() {
+        try { unregisterReceiver(screenOff); } catch (Throwable ignored) { }
+        super.onDestroy();
+    }
+
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (board == null) return;
         board.start(info);
+        board.lookAgain();
         try {
             // the strip under the keys, where Android's navigation buttons are, in the same colour
             Window w = getWindow().getWindow();
@@ -233,6 +251,12 @@ public class Keyboard extends InputMethodService {
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            // what is under the keyboard is read as it is measured, not only when Android says it changed: asking
+            // for a new layout from inside that message is sometimes not acted on, and the keys stay where they were
+            try {
+                WindowInsets now = getRootWindowInsets();
+                if (now != null) read(now);
+            } catch (Throwable ignored) { }
             setMeasuredDimension(MeasureSpec.getSize(widthSpec), headroom + padTop + 4 * rowH + padBottom + underneath);
         }
 
@@ -241,20 +265,51 @@ public class Keyboard extends InputMethodService {
          * clear of it itself (an older Android does that for it, and says there is nothing to keep clear of).
          */
         @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+            keepClear(insets);
+            return insets;
+        }
+
+        /**
+         * Asked again each time the keyboard comes up: the bar may have changed since Android last said (three
+         * buttons to gestures or back), and Android doesn't always say again by itself.
+         */
+        void lookAgain() {
+            try {
+                WindowInsets now = getRootWindowInsets();
+                if (now != null) keepClear(now);
+                requestApplyInsets();
+            } catch (Throwable ignored) { }
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            lookAgain();
+        }
+
+        private void keepClear(WindowInsets insets) {
+            if (!read(insets)) return;
+            place();
+            requestLayout();
+            invalidate();
+            // and once more when the present pass is over, in case this was called in the middle of one
+            post(new Runnable() { public void run() { requestLayout(); } });
+        }
+
+        /** Takes in what the bars and the cut-out take; true if any of it changed. */
+        private boolean read(WindowInsets insets) {
             int left, right, bottom;
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 left = bars.left; right = bars.right; bottom = bars.bottom;
+                // with gesture navigation Android draws a strip of its own along the bottom of a keyboard's window
+                // (put the keyboard away, change keyboard), and counts it as a caption bar: the taller of the two
+                bottom = Math.max(bottom, insets.getInsets(WindowInsets.Type.captionBar()).bottom);
             } else {
                 left = insets.getSystemWindowInsetLeft(); right = insets.getSystemWindowInsetRight(); bottom = insets.getSystemWindowInsetBottom();
             }
-            if (left != besideLeft || right != besideRight || bottom != underneath) {
-                besideLeft = left; besideRight = right; underneath = bottom;
-                place();
-                requestLayout();
-                invalidate();
-            }
-            return insets;
+            if (left == besideLeft && right == besideRight && bottom == underneath) return false;
+            besideLeft = left; besideRight = right; underneath = bottom;
+            return true;
         }
 
         @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) { place(); }
