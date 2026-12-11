@@ -55,6 +55,7 @@ public final class Sys {
     private static final String GESTURES = "com.android.internal.systemui.navbar.gestural";
     private static final String BUTTONS = "com.android.internal.systemui.navbar.threebutton";
     private static final String LISTENER = "com.halcyon.player.PhoneNotifications";
+    private static final String KEYBOARD = "com.halcyon.player/.Keyboard";   // as Android names a keyboard: package/class
 
     private static boolean on(String value) { return "1".equals(value); }
 
@@ -80,6 +81,7 @@ public final class Sys {
             case "saver": return has(c, "DEVICE_POWER");
             case "night": return has(c, "MODIFY_DAY_NIGHT_MODE");
             case "nav": return has(c, "CHANGE_OVERLAY_PACKAGES");
+            case "keyboard": return has(c, "WRITE_SECURE_SETTINGS");
             case "force-stop": return has(c, "FORCE_STOP_PACKAGES");
             case "notify": return has(c, "STATUS_BAR_SERVICE");
             case "listener": return has(c, "MANAGE_NOTIFICATION_LISTENERS");
@@ -181,6 +183,9 @@ public final class Sys {
                 }
                 case "nav":
                     return Settings.Secure.getInt(c.getContentResolver(), "navigation_mode", 0) == 2 ? "gestures" : "buttons";
+                // whether the keyboard in use is Phoenix's own (Keyboard.java)
+                case "keyboard":
+                    return yes(KEYBOARD.equals(Settings.Secure.getString(c.getContentResolver(), "default_input_method")));
                 // arg: package, tab, uid
                 case "notify": {
                     String[] p = arg.split("\t");
@@ -332,6 +337,25 @@ public final class Sys {
                     overlays.getClass().getMethod("setEnabledExclusiveInCategory", String.class, UserHandle.class)
                             .invoke(overlays, value.equals("gestures") ? GESTURES : BUTTONS, Process.myUserHandle());
                     return "";
+                }
+                // Phoenix's keyboard as the one in use, or the first other keyboard that is switched on. Android keeps
+                // both the keyboards that are switched on (a list with colons between) and the one in use as settings.
+                case "keyboard": {
+                    android.content.ContentResolver r = c.getContentResolver();
+                    String enabled = Settings.Secure.getString(r, "enabled_input_methods");
+                    if (enabled == null) enabled = "";
+                    if (on(value)) {
+                        boolean listed = false;
+                        for (String id : enabled.split(":")) if (id.split(";")[0].equals(KEYBOARD)) listed = true;
+                        if (!listed) Settings.Secure.putString(r, "enabled_input_methods", enabled.isEmpty() ? KEYBOARD : enabled + ":" + KEYBOARD);
+                        return Settings.Secure.putString(r, "default_input_method", KEYBOARD) ? "" : "Android wouldn't change the keyboard.";
+                    }
+                    for (String id : enabled.split(":")) {
+                        String other = id.split(";")[0];
+                        if (!other.isEmpty() && !other.equals(KEYBOARD))
+                            return Settings.Secure.putString(r, "default_input_method", other) ? "" : "Android wouldn't change the keyboard.";
+                    }
+                    return "No other keyboard is switched on in Android's settings.";
                 }
                 // value: an app's package
                 case "force-stop": {

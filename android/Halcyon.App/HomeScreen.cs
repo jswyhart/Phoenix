@@ -147,6 +147,39 @@ public static class HomeScreen
     }
 
     /// <summary>The settings rows (settings → home screen).</summary>
+    /// <summary>
+    /// Phoenix's own keyboard (Java/Keyboard.java) as the phone's. A Phoenix that is one of the system's apps switches
+    /// it on itself; any other sends the user to Android's list of keyboards, and once it is switched on there, to
+    /// Android's chooser.
+    /// </summary>
+    static void KeyboardRows(MainActivity a, List<Row> rows, Page page)
+    {
+        var inUse = Phone.On(a, "keyboard");
+        var can = Phone.Can(a, "keyboard");
+        rows.Add(Row.Caption("KEYBOARD"));
+        rows.Add(new Row
+        {
+            Title = "type on Phoenix's keyboard", Trail = inUse ? "on" : "off",
+            Sub = inUse ? "the keyboard in every app is Phoenix's, in its colours. Hold a key down for its other forms; slide along the space bar to move the cursor; hold the space bar for Android's other keyboards"
+                : can ? "a keyboard in Phoenix's colours, in every app. It doesn't suggest or correct words"
+                : "a keyboard in Phoenix's colours, in every app. It doesn't suggest or correct words. Switch “Phoenix keyboard” on in Android's list, then come back here to choose it",
+            Click = () =>
+            {
+                if (can)
+                {
+                    var why = Phone.Set(a, "keyboard", inUse ? "0" : "1");
+                    if (why != "") Ui.Toast(a, why);
+                    page.Reload();
+                    return;
+                }
+                var keyboards = a.GetSystemService(Context.InputMethodService) as Android.Views.InputMethods.InputMethodManager;
+                var listed = keyboards?.EnabledInputMethodList?.Any(k => k.PackageName == a.PackageName) == true;
+                if (listed) keyboards!.ShowInputMethodPicker();
+                else Start(a, new Intent(Android.Provider.Settings.ActionInputMethodSettings));
+            }
+        });
+    }
+
     public static void SettingsRows(MainActivity a, List<Row> rows, Page page)
     {
         var isHome = IsHome(a);
@@ -193,6 +226,7 @@ public static class HomeScreen
                                        "and it is changed again whenever Phoenix's theme changes.", "Replace", () => { SetWallpaper(a, true); page.Reload(); });
                 }
             });
+        KeyboardRows(a, rows, page);
         if (On)
         {
             rows.Add(Row.Caption("ANDROID'S OWN PULL-DOWN AND APP SWITCHER"));

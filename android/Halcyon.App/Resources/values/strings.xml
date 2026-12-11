@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="guard_about">While Phoenix is the home screen: closes Android\'s pull-down when it opens over Phoenix, which shows its own. It cannot read what is on screen.</string>
+  <string name="keyboard_name">Phoenix keyboard</string>
+  <string name="keyboard_english">English</string>
 </resources>

@@ -30,7 +30,8 @@ public class BootActivity : Activity
         {
             if (!OperatingSystem.IsAndroidVersionAtLeast(24)) return;
             c.CreateDeviceProtectedStorageContext()!.GetSharedPreferences(Store, FileCreationMode.Private)!.Edit()!
-                .PutInt("bg", Th.Bg.ToArgb())!.PutInt("fg", Th.Fg.ToArgb())!.PutInt("dim", Th.FgDim.ToArgb())!.Apply();
+                .PutInt("bg", Th.Bg.ToArgb())!.PutInt("fg", Th.Fg.ToArgb())!.PutInt("dim", Th.FgDim.ToArgb())!
+                .PutInt("accent", Th.Accent.ToArgb())!.Apply();   // the keyboard reads them too (Java/Keyboard.java)
         }
         catch { }
     }

@@ -71,6 +71,16 @@
         <action android:name="android.intent.action.QUICKSTEP_SERVICE" />
       </intent-filter>
     </service>
+    <!-- Phoenix's keyboard (Java/Keyboard.java), in the theme's colours. Only Android may connect to it. directBootAware:
+         the phone's password is typed on it before the phone is first unlocked. Until it is chosen in Android's
+         settings (or in Phoenix's, in a system image) it does nothing. -->
+    <service android:name="com.halcyon.player.Keyboard" android:label="@string/keyboard_name" android:exported="true"
+             android:directBootAware="true" android:permission="android.permission.BIND_INPUT_METHOD">
+      <intent-filter>
+        <action android:name="android.view.InputMethod" />
+      </intent-filter>
+      <meta-data android:name="android.view.im" android:resource="@xml/keyboard" />
+    </service>
     <activity-alias android:name="com.halcyon.player.Home" android:targetActivity="com.halcyon.player.MainActivity"
                     android:label="Phoenix" android:enabled="${homeEnabled}" android:exported="true">
       <intent-filter>

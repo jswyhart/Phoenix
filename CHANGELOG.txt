@@ -9,6 +9,25 @@ Not yet released
 ----------------
 
 Added
+- Android: Phoenix's own keyboard, in the theme's colours: flat square keys, the key under the
+  finger in the accent colour and shown above it. Letters, two pages of symbols, and a pad for
+  numbers and phone numbers. Hold a key down for its other forms (the number on the top row,
+  accented letters, more punctuation on the full stop) and slide to the one wanted; slide along
+  the space bar to move the cursor; hold the space bar for Android's other keyboards. Capitals
+  at the start of a sentence, two spaces for a full stop, and the enter key says what it does
+  ("search", "next", "done"). It does not suggest or correct words. Settings, home screen,
+  "type on Phoenix's keyboard": in a system image Phoenix switches it on itself; elsewhere it
+  is switched on in Android's list of keyboards and then chosen. It follows the theme as it is
+  changed, keeps clear of the navigation bar, and can be used before the phone is first
+  unlocked. Tried on a moto g stylus 2025 with the system image.
+- Android, for a system image: the phone's own settings inside Phoenix. Settings opens with a
+  "this phone" group (network, screen, volume and sounds, notifications, apps, battery and
+  storage, location and security, date and time, system). Each row changes the phone directly
+  where Android lets a system app, and opens Android's own page where it doesn't. Wi-Fi and
+  Bluetooth pages switch, join, connect and forget; the pull-down gains airplane mode and
+  location.
+- Android, for a system image: the page of open apps slides in from the left, where its button
+  is, and an app's tile can be swiped away sideways to close it.
 - Android: the metadata settings the Windows app has. Settings, metadata lists every source
   (pictures in the album's folder, MusicBrainz, Discogs, iTunes, Deezer, Last.fm, TheAudioDB,
   fanart.tv): tap one to switch it on or off, set its weight, or enter its key, and the order
@@ -198,6 +217,10 @@ Added
     been in the background for a while with nothing playing.
 
 Changed
+- Android, for a system image: the navigation bar has the open apps on the left and back on
+  the right. Settings, home screen, "navigation buttons" turns it round to Android's order.
+- Android: the theme is dark unless chosen by hand (it used to follow the phone). In a system
+  image Android's own pages start out dark too.
 - Android: settings are one list under five headings (your collection, sound, look,
   connections, about) instead of three groups to switch between. The equalizer, auto
   equalizer and headphone correction have a page of their own ("Equalizer"), apart from
@@ -207,6 +230,13 @@ Changed
   "offer to carry on after Phoenix stops", "Sync with PC", "Downloads and backup").
 
 Fixed
+- Android: windows that had closed were never let go of, pictures and all: one more each time
+  the theme or size was changed or the page of open apps was opened afresh. On a moto g stylus
+  2025, after eight changes of size: 1 window and 346 views in memory, against 9 and 3,174.
+- Android: a closed app leaves the page of open apps at once, and pressing the button again
+  while Android is still animating shows the page rather than the last app.
+- Android, building: the ONNX Runtime package's Linux library is no longer packed into the app
+  under a name Android can't load (.NET SDK 10.0.405).
 - Android, as the home screen: an app that is removed leaves the main screen, the hidden apps
   and the recent ones, and its shortcuts go with it. Its entries used to stay behind, so the
   same app installed again later came back hidden, or back on the main screen.
