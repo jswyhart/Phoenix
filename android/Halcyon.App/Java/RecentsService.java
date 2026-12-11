@@ -17,13 +17,18 @@ import android.os.Parcel;
  */
 public class RecentsService extends Service {
     static final String INTERFACE = "com.android.systemui.shared.recents.ILauncherProxy";
-    static final int TOGGLE = 7, SHOWN = 8, HIDDEN = 9;
+    static final int TOGGLE = 7, SHOWN = 8, HIDDEN = 9, DARKNESS = 23;
 
     private final Binder binder = new Binder() {
         @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
             if (code == INTERFACE_TRANSACTION) { if (reply != null) reply.writeString(INTERFACE); return true; }
             try {
                 if (code == TOGGLE || code == SHOWN) show();
+                // how dark the navigation signs should be over the app in front: one number, 0 to 1
+                else if (code == DARKNESS && data != null && data.dataAvail() >= 4) {
+                    data.enforceInterface(INTERFACE);
+                    if (data.dataAvail() == 4) NavBar.darken(data.readFloat());
+                }
             } catch (Throwable t) {
                 android.util.Log.e("Phoenix", "recents: " + t);
             }

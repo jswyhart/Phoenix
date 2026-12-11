@@ -35,8 +35,19 @@ import java.lang.reflect.Array;
  * to keep clear, and key presses sent as the system's.
  */
 final class NavBar extends View {
-    /** Phoenix's colours, kept up to date from the app's theme (see Recents.cs); dark until it says otherwise. */
-    static volatile int background = 0xFF141414, foreground = 0xFFF2F2F2;
+    /**
+     * Phoenix's colours, kept up to date from the app's theme (see Recents.cs); dark until it says otherwise. The
+     * bar has no background of its own: only the three signs are drawn, over whatever app is in front. They take
+     * the lighter of the theme's two colours over a dark app and the darker over a light one, and the theme's
+     * accent colour marks the one being pressed.
+     */
+    static volatile int background = 0xFF141414, foreground = 0xFFF2F2F2, accent = 0xFFE0447C;
+    /**
+     * How dark the signs should be for the app in front, from 0 (light signs, over a dark app) to 1 (dark signs,
+     * over a light one). Android works it out from what each app asks for and tells the system's launcher
+     * (see {@link RecentsService}).
+     */
+    static volatile float darkness;
     /**
      * The order of the three buttons. As Phoenix has them the open apps are on the left and back is on the right;
      * this turns them round to Android's own order, back on the left. Chosen in Phoenix's home screen settings and
@@ -103,6 +114,7 @@ final class NavBar extends View {
         try {
             boolean gestures = gestures(service);
             backOnLeft = storedOrder(service);
+            storedTheme(service);
             final NavBar bar = new NavBar(service, gestures);
             int h = height(service, gestures);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -139,10 +151,41 @@ final class NavBar extends View {
         try { ((WindowManager) c.getSystemService(Context.WINDOW_SERVICE)).removeViewImmediate(bar); } catch (Throwable ignored) { }
     }
 
+    /** The app in front wants lighter or darker signs: the bar is drawn again. */
+    static void darken(float amount) {
+        if (!(amount >= 0f && amount <= 1f) || amount == darkness) return;
+        darkness = amount;
+        final NavBar bar = showing;
+        if (bar != null) bar.post(new Runnable() { public void run() { bar.invalidate(); } });
+    }
+
+    /** The accent colour, from where Phoenix keeps its theme for the parts that run before the phone is unlocked. */
+    static void storedTheme(Context c) {
+        try {
+            android.content.SharedPreferences kept = c.createDeviceProtectedStorageContext().getSharedPreferences("boot", Context.MODE_PRIVATE);
+            if (!kept.contains("bg")) return;
+            background = kept.getInt("bg", background) | 0xFF000000;
+            foreground = kept.getInt("fg", foreground) | 0xFF000000;
+            accent = kept.getInt("accent", accent) | 0xFF000000;
+        } catch (Throwable ignored) { }
+    }
+
+    private static float light(int colour) {
+        return (0.299f * ((colour >> 16) & 0xFF) + 0.587f * ((colour >> 8) & 0xFF) + 0.114f * (colour & 0xFF)) / 255f;
+    }
+
+    private static int blend(int a, int b, float t) {
+        int r = (int) (((a >> 16) & 0xFF) + (((b >> 16) & 0xFF) - ((a >> 16) & 0xFF)) * t);
+        int g = (int) (((a >> 8) & 0xFF) + (((b >> 8) & 0xFF) - ((a >> 8) & 0xFF)) * t);
+        int bl = (int) ((a & 0xFF) + ((b & 0xFF) - (a & 0xFF)) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
     /** Phoenix's theme changed: the bar is drawn again in it. */
     static void recolor(int bg, int fg) {
         background = bg;
         foreground = fg;
+        if (showing != null) storedTheme(showing.getContext());
         final NavBar bar = showing;
         if (bar != null) bar.post(new Runnable() { public void run() { bar.invalidate(); } });
     }
@@ -165,9 +208,27 @@ final class NavBar extends View {
             // as a handle: nothing there to tap, and a little more than its height where swipes are the system's
             int size = !gestures ? h : i == 1 ? 0 : i == 2 ? (int) (32 * dp + 0.5f) : h;
             try { provider.getMethod("setInsetsSize", Insets.class).invoke(one, Insets.of(0, 0, 0, size)); } catch (Throwable ignored) { }
+            if (i == 0) forKeyboards(provider, one, h);
             Array.set(all, i, one);
         }
         WindowManager.LayoutParams.class.getField("providedInsets").set(lp, all);
+    }
+
+    /**
+     * A keyboard is told the bar's height by name. Its window reaches to the bottom of the screen, under the bar,
+     * and since Android 15 it has to keep its own keys clear; without being told, it is given nothing to keep clear
+     * of, and its bottom row ends up under the buttons.
+     */
+    private static void forKeyboards(Class<?> provider, Object one, int h) {
+        try {
+            Class<?> override = Class.forName("android.view.InsetsFrameProvider$InsetsSizeOverride");
+            Object forIme = override.getConstructor(int.class, Insets.class).newInstance(WindowManager.LayoutParams.TYPE_INPUT_METHOD, Insets.of(0, 0, 0, h));
+            Object list = Array.newInstance(override, 1);
+            Array.set(list, 0, forIme);
+            provider.getMethod("setInsetsSizeOverrides", list.getClass()).invoke(one, list);
+        } catch (Throwable t) {
+            android.util.Log.w("Phoenix", "navigation bar: the keyboard isn't told its height: " + t);
+        }
     }
 
     /** The owner is an Object as of Android 14 and was an IBinder before. */
@@ -225,13 +286,19 @@ final class NavBar extends View {
             c.drawRoundRect(new RectF(w / 2 - half, h / 2 - thick, w / 2 + half, h / 2 + thick), thick, thick, fill);
             return;
         }
-        c.drawColor(background);
-        line.setColor(foreground);
-        line.setStrokeWidth(Math.max(2f, h * 0.045f));
+        // no background: the app in front shows through, and draws its own strip there if it wants one
+        boolean bgLighter = light(background) > light(foreground);
+        int lightSign = bgLighter ? background : foreground, darkSign = bgLighter ? foreground : background;
+        int sign = blend(lightSign, darkSign, darkness);
+        float stroke = Math.max(2f, h * 0.045f);
+        for (int pass = 0; pass < 2; pass++) {
+            // first a faint edge in the opposite shade, so the signs can be made out over a picture or a mid grey
+            line.setColor(pass == 0 ? (blend(darkSign, lightSign, darkness) & 0x00FFFFFF) | 0x30000000 : sign);
+            line.setStrokeWidth(pass == 0 ? stroke + 2f * dp : stroke);
         for (int i = 0; i < 3; i++) {
             float cx = w * (i * 2 + 1) / 6f, cy = h / 2f;
-            if (i == pressed) {
-                fill.setColor((foreground & 0x00FFFFFF) | 0x26000000);
+            if (i == pressed && pass == 0) {
+                fill.setColor((accent & 0x00FFFFFF) | 0x59000000);
                 c.drawCircle(cx, cy, h * 0.42f, fill);
             }
             int what = button(i);
@@ -246,6 +313,7 @@ final class NavBar extends View {
                 c.drawLine(cx - s * 0.45f, cy - s * 0.95f, cx + s * 0.95f, cy - s * 0.95f, line);
                 c.drawLine(cx + s * 0.95f, cy - s * 0.95f, cx + s * 0.95f, cy + s * 0.55f, line);
             }
+        }
         }
     }
 

@@ -63,6 +63,7 @@ public class LockView : LinearLayout
         TranslationY = 0;
         Alpha = 1;
         Visibility = ViewStates.Visible;
+        _a.NoKeyboardWhileLocked(true);
         Update();
     }
 
@@ -72,6 +73,7 @@ public class LockView : LinearLayout
         {
             Visibility = ViewStates.Gone;
             TranslationY = 0;
+            _a.NoKeyboardWhileLocked(false);
             // Android's own lock, if the phone has one, takes over from here (it asks for the PIN or pattern)
             try
             {
